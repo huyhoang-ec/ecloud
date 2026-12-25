@@ -1,0 +1,9 @@
+node_modules
+app/dist
+.env*
+!.env.example
+.vercel
+data
+*.session
+*.db
+screenshots

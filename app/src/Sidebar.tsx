@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { dropProps } from './drag'
+import { DriveIcon, FolderArt, NextIcon, TrashIcon } from './icons'
+import { sortByName, type Item } from './item'
+
+interface Props {
+  folders: Item[]
+  current: number | 'trash'
+  openIds: number[] // các thư mục chứa thư mục đang xem, luôn mở sẵn
+  onMove: (ids: number[], folderId: number) => void
+  onLogout: () => void
+}
+
+export function Sidebar({ folders, current, openIds, onMove, onLogout }: Props) {
+  const [toggled, setToggled] = useState<Record<number, boolean>>({})
+
+  const branch = (parentId: number, depth: number) =>
+    folders
+      .filter((f) => f.parentId === parentId)
+      .sort(sortByName)
+      .map((folder) => {
+        const hasChildren = folders.some((f) => f.parentId === folder.id)
+        const open = toggled[folder.id] ?? openIds.includes(folder.id)
+        return (
+          <li key={folder.id}>
+            <div className="row" style={{ paddingLeft: depth * 16 }}>
+              {hasChildren ? (
+                <button
+                  className={open ? 'twist open' : 'twist'}
+                  aria-label={`${open ? 'Thu gọn' : 'Mở rộng'} ${folder.name}`}
+                  aria-expanded={open}
+                  onClick={() => setToggled({ ...toggled, [folder.id]: !open })}
+                >
+                  <NextIcon />
+                </button>
+              ) : (
+                <span className="twist" />
+              )}
+              <a
+                href={`#/folder/${folder.id}`}
+                aria-current={current === folder.id ? 'page' : undefined}
+                {...dropProps(folder.id, onMove)}
+              >
+                <FolderArt />
+                <span>{folder.name}</span>
+              </a>
+            </div>
+            {hasChildren && open && <ul>{branch(folder.id, depth + 1)}</ul>}
+          </li>
+        )
+      })
+
+  return (
+    <nav className="sidebar" aria-label="Thư mục">
+      <p className="brand">edrive</p>
+      <a href="#/" aria-current={current === 0 ? 'page' : undefined} {...dropProps(0, onMove)}>
+        <DriveIcon />
+        <span>Tất cả file</span>
+      </a>
+      <a href="#/trash" aria-current={current === 'trash' ? 'page' : undefined}>
+        <TrashIcon />
+        <span>Thùng rác</span>
+      </a>
+      <h2>Thư mục</h2>
+      <ul className="tree">{branch(0, 0)}</ul>
+      <button className="plain logout" onClick={onLogout}>Đăng xuất</button>
+    </nav>
+  )
+}

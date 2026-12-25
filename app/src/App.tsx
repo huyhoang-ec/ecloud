@@ -1,0 +1,430 @@
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import * as catalog from './catalog'
+import { Modal, MoveDialog, NameDialog } from './Dialogs'
+import { dropProps, isFileDrag } from './drag'
+import { leave } from './Gate'
+import {
+  BackIcon, DownloadIcon, GridIcon, ListIcon, MoveIcon, NewFolderIcon, RenameIcon, RestoreIcon,
+  SearchIcon, TrashIcon, UploadIcon,
+} from './icons'
+import { formatSize, placeItems, sortByName, TRASH_DAYS, type Item } from './item'
+import { Items } from './Items'
+import { Preview } from './Preview'
+import { saveItems } from './save'
+import { search } from './search'
+import { Sidebar } from './Sidebar'
+import { removeMessages } from './telegram'
+import { addUpload, isBusy } from './transfers'
+import { TransferPanel } from './TransferPanel'
+
+type Sort = 'name' | 'date' | 'size'
+type Place = number | 'trash'
+type Open = { kind: 'new-folder' } | { kind: 'rename'; item: Item } | { kind: 'move'; items: Item[] } | { kind: 'leave' } | null
+
+const compare: Record<Sort, (a: Item, b: Item) => number> = {
+  name: sortByName,
+  date: (a, b) => b.createdAt - a.createdAt,
+  size: (a, b) => b.size - a.size,
+}
+
+function readPlace(): Place {
+  if (location.hash === '#/trash') return 'trash'
+  return Number(location.hash.match(/^#\/folder\/(\d+)$/)?.[1] ?? 0)
+}
+
+// Nhớ lựa chọn của người dùng cho lần mở sau.
+function useSaved<T extends string>(key: string, initial: T) {
+  const [value, setValue] = useState(() => (localStorage.getItem(key) as T | null) ?? initial)
+  useEffect(() => localStorage.setItem(key, value), [value])
+  return [value, setValue] as const
+}
+
+// Xoá hẳn những gì nằm trong thùng rác quá 30 ngày: trên Telegram trước, trong sổ sau.
+async function cleanTrash(): Promise<number> {
+  const expired = await catalog.loadExpired(TRASH_DAYS)
+  for (const { id, messageIds } of expired) {
+    await removeMessages(messageIds)
+    await catalog.forgetItem(id)
+  }
+  return expired.length
+}
+
+export function App() {
+  const [all, setAll] = useState<Item[] | null>(null) // toàn bộ sổ, kể cả thùng rác
+  const [place, setPlace] = useState<Place>(readPlace)
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState(new Set<number>())
+  const [preview, setPreview] = useState<Item | null>(null)
+  const [open, setOpen] = useState<Open>(null)
+  const [message, setMessage] = useState<{ text: string; undo?: () => void } | null>(null)
+  const [dropping, setDropping] = useState(false)
+  const [layout, setLayout] = useSaved<'grid' | 'list'>('layout', 'grid')
+  const [sort, setSort] = useSaved<Sort>('sort', 'name')
+  const searchBox = useRef<HTMLInputElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+
+  const fail = useCallback((error: unknown) => setMessage({ text: (error as Error).message }), [])
+
+  // --- Sổ: đọc một lần khi mở, sau đó chỉ cập nhật mục vừa thay đổi ---
+
+  const reload = useCallback(() => catalog.loadItems().then(setAll), [])
+
+  const put = useCallback((item: Item) => {
+    setAll((items) => [...(items ?? []).filter((i) => i.id !== item.id), item])
+  }, [])
+
+  useEffect(() => {
+    const start = async () => {
+      await reload()
+      if ((await cleanTrash()) > 0) await reload()
+    }
+    start().catch(fail)
+
+    // Quay lại tab sau hơn một phút thì đọc lại, phòng khi thiết bị khác vừa thay đổi.
+    let left = Date.now()
+    const back = () => {
+      if (document.hidden) left = Date.now()
+      else if (Date.now() - left > 60_000) reload().catch(fail)
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])
+
+  // --- Đang ở thư mục nào: đọc từ địa chỉ trang, nên nút lùi của trình duyệt dùng được ---
+
+  useEffect(() => {
+    const change = () => {
+      setPlace(readPlace())
+      setQuery('')
+      setSelected(new Set())
+    }
+    addEventListener('hashchange', change)
+    return () => removeEventListener('hashchange', change)
+  }, [])
+
+  // --- Danh sách đang hiện trên màn hình ---
+
+  const placed = useMemo(() => placeItems(all ?? []), [all])
+  const folders = useMemo(() => placed.filter((i) => i.kind === 'folder'), [placed])
+  const searching = query.trim() !== ''
+  const inTrash = place === 'trash' && !searching
+
+  // Từ thư mục ngoài cùng đến thư mục đang xem.
+  const trail = useMemo(() => {
+    const byId = new Map(folders.map((f) => [f.id, f]))
+    const steps: Item[] = []
+    for (let f = byId.get(Number(place)); f; f = byId.get(f.parentId)) steps.unshift(f)
+    return steps
+  }, [folders, place])
+
+  const missing = all !== null && typeof place === 'number' && place !== 0 && trail.length === 0
+  useEffect(() => {
+    if (!missing) return
+    location.hash = '#/'
+    setMessage({ text: 'Thư mục này không còn trong kho' })
+  }, [missing])
+
+  const shown = useMemo(() => {
+    if (!all) return null
+    if (searching) return search(placed, query) // cái sát nhất ở trên đầu
+    if (place === 'trash') return all.filter((i) => i.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!)
+    return placed
+      .filter((i) => i.parentId === place)
+      .sort((a, b) => (a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : compare[sort](a, b) || sortByName(a, b)))
+  }, [all, placed, searching, query, place, sort])
+
+  const picked = (shown ?? []).filter((i) => selected.has(i.id))
+  const pickedSize = picked.reduce((sum, i) => sum + i.size, 0)
+  const files = (shown ?? []).filter((i) => i.kind === 'file')
+
+  // --- Các việc làm được ---
+
+  function openItem(item: Item) {
+    if (inTrash) return
+    if (item.kind === 'file') return setPreview(item)
+    if (place === item.id) setQuery('')
+    else location.hash = `#/folder/${item.id}`
+  }
+
+  function sendFiles(list: File[]) {
+    if (typeof place !== 'number') return
+    const names = new Set(placed.filter((i) => i.parentId === place).map((i) => i.name))
+    const fresh = list.filter((f) => !names.has(f.name.normalize('NFC')))
+    for (const file of fresh) addUpload(file, place, put)
+    const skipped = list.length - fresh.length
+    if (skipped > 0) setMessage({ text: `Bỏ qua ${skipped} file vì đã có tên đó trong thư mục này` })
+  }
+
+  // Làm lần lượt từng mục. Lỗi ở mục nào thì dừng ở đó.
+  async function each(ids: number[], job: (id: number) => Promise<Item>) {
+    try {
+      for (const id of ids) put(await job(id))
+    } finally {
+      setSelected(new Set())
+    }
+  }
+
+  const count = (ids: number[]) => (ids.length === 1 ? '1 mục' : `${ids.length} mục`)
+
+  async function moveTo(ids: number[], parentId: number) {
+    await each(ids, (id) => catalog.moveItem(id, parentId, placed.find((i) => i.id === id)!.name))
+    const name = folders.find((f) => f.id === parentId)?.name ?? 'Tất cả file'
+    setMessage({ text: `Đã chuyển ${count(ids)} vào "${name}"` })
+  }
+  const dropTo = (ids: number[], parentId: number) => void moveTo(ids, parentId).catch(fail)
+
+  async function restore(ids: number[]) {
+    await each(ids, catalog.restoreItem)
+    setMessage({ text: `Đã khôi phục ${count(ids)}` })
+  }
+
+  async function trash(ids: number[]) {
+    await each(ids, catalog.trashItem)
+    setMessage({ text: `Đã bỏ ${count(ids)} vào thùng rác`, undo: () => void restore(ids).catch(fail) })
+  }
+
+  // --- Phím tắt ---
+
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
+      if ((event.ctrlKey || event.metaKey) && (event.key === 'f' || event.key === 'k')) {
+        event.preventDefault()
+        searchBox.current?.select()
+        return
+      }
+      if (event.target instanceof HTMLInputElement) return
+      if (event.key === 'Escape') setSelected(new Set())
+      if (inTrash || picked.length === 0) return
+      if (event.key === 'Delete') trash(picked.map((i) => i.id)).catch(fail)
+      if (event.key === 'F2' && picked.length === 1) setOpen({ kind: 'rename', item: picked[0]! })
+    }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  })
+
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => setMessage(null), 6000)
+    return () => clearTimeout(timer)
+  }, [message])
+
+  const canUpload = typeof place === 'number' && !searching
+  const title = searching ? 'Kết quả tìm kiếm' : inTrash ? 'Thùng rác' : trail.at(-1)?.name ?? 'Tất cả file'
+  const parent = trail.length > 1 ? `#/folder/${trail.at(-2)!.id}` : '#/'
+
+  return (
+    <div
+      className="app"
+      onDragOver={(e: DragEvent) => {
+        if (!isFileDrag(e)) return
+        e.preventDefault()
+        setDropping(canUpload)
+      }}
+      onDragLeave={(e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDropping(false) }}
+      onDrop={(e: DragEvent) => {
+        if (!isFileDrag(e)) return
+        e.preventDefault()
+        setDropping(false)
+        // Kéo cả thư mục thì trình duyệt đưa một "file" không đọc được, nên bỏ qua.
+        const list = [...e.dataTransfer.items].filter((i) => i.webkitGetAsEntry()?.isFile).map((i) => i.getAsFile()!)
+        if (list.length < e.dataTransfer.items.length) setMessage({ text: 'Chưa gửi được cả thư mục, hãy chọn các file bên trong' })
+        if (canUpload) sendFiles(list)
+      }}
+    >
+      <Sidebar
+        folders={folders}
+        current={searching ? -1 : place}
+        openIds={trail.map((t) => t.id)}
+        onMove={dropTo}
+        onLogout={() => setOpen({ kind: 'leave' })}
+      />
+
+      <main>
+        <header className="toolbar">
+          {trail.length > 0 && !searching && <a className="tool" href={parent} aria-label="Lên trên" title="Lên trên"><BackIcon /></a>}
+          <h1>{title}</h1>
+
+          <div className="tools">
+            {picked.length > 0 && inTrash && (
+              <button className="tool" title="Khôi phục" aria-label="Khôi phục" onClick={() => restore(picked.map((i) => i.id)).catch(fail)}><RestoreIcon /></button>
+            )}
+            {picked.length > 0 && !inTrash && (
+              <>
+                {picked.every((i) => i.kind === 'file') && (
+                  <button className="tool" title="Tải về" aria-label="Tải về" onClick={() => saveItems(picked).catch(fail)}><DownloadIcon /></button>
+                )}
+                {picked.length === 1 && (
+                  <button className="tool" title="Đổi tên (F2)" aria-label="Đổi tên" onClick={() => setOpen({ kind: 'rename', item: picked[0]! })}><RenameIcon /></button>
+                )}
+                <button className="tool" title="Chuyển tới thư mục khác" aria-label="Chuyển tới thư mục khác" onClick={() => setOpen({ kind: 'move', items: picked })}><MoveIcon /></button>
+                <button className="tool" title="Bỏ vào thùng rác (Delete)" aria-label="Bỏ vào thùng rác" onClick={() => trash(picked.map((i) => i.id)).catch(fail)}><TrashIcon /></button>
+                <span className="divider" />
+              </>
+            )}
+            {canUpload && (
+              <>
+                <button className="tool" title="Thư mục mới" aria-label="Thư mục mới" onClick={() => setOpen({ kind: 'new-folder' })}><NewFolderIcon /></button>
+                <button className="tool" title="Gửi file lên" aria-label="Gửi file lên" onClick={() => filePicker.current?.click()}><UploadIcon /></button>
+                <input
+                  ref={filePicker}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    sendFiles([...(e.target.files ?? [])])
+                    e.target.value = ''
+                  }}
+                />
+              </>
+            )}
+            {!searching && (
+              <button
+                className="tool"
+                title={layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới'}
+                aria-label={layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới'}
+                onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
+              >
+                {layout === 'grid' ? <ListIcon /> : <GridIcon />}
+              </button>
+            )}
+            {canUpload && (
+              <select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                <option value="name">Theo tên</option>
+                <option value="date">Mới nhất</option>
+                <option value="size">Lớn nhất</option>
+              </select>
+            )}
+          </div>
+
+          <label className="search">
+            <SearchIcon />
+            <input
+              ref={searchBox}
+              type="search"
+              aria-label="Tìm trong toàn bộ kho"
+              placeholder="Tìm trong kho"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setSelected(new Set())
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setQuery('')
+                if (e.key === 'Enter' && searching && shown?.[0]) openItem(shown[0])
+              }}
+            />
+          </label>
+        </header>
+
+        {trail.length > 1 && !searching && (
+          <nav className="crumbs" aria-label="Đường dẫn">
+            <a href="#/" {...dropProps(0, dropTo)}>Tất cả file</a>
+            <i aria-hidden="true">›</i>
+            {trail.slice(0, -1).map((t) => (
+              <Fragment key={t.id}>
+                <a href={`#/folder/${t.id}`} {...dropProps(t.id, dropTo)}>{t.name}</a>
+                <i aria-hidden="true">›</i>
+              </Fragment>
+            ))}
+            <span aria-current="page">{title}</span>
+          </nav>
+        )}
+
+        <div className="content" onClick={(e) => { if (!(e.target as Element).closest('.item')) setSelected(new Set()) }}>
+          {shown && shown.length > 0 && (
+            <Items
+              items={shown}
+              showPath={searching}
+              layout={searching ? 'list' : layout}
+              selected={selected}
+              onSelect={setSelected}
+              onOpen={openItem}
+              onMove={inTrash ? undefined : dropTo}
+            />
+          )}
+          {shown?.length === 0 && (
+            <div className="empty">
+              {searching ? (
+                <p>Không tìm thấy "{query.trim()}"</p>
+              ) : inTrash ? (
+                <p>Thùng rác trống. Mục bỏ vào đây được giữ {TRASH_DAYS} ngày rồi tự xoá hẳn.</p>
+              ) : (
+                <>
+                  <p>Chưa có gì ở đây. Kéo file vào trang này để gửi lên.</p>
+                  <button className="primary" onClick={() => filePicker.current?.click()}>Chọn file</button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="status">
+          {shown === null
+            ? 'Đang đọc sổ…'
+            : picked.length > 0
+              ? `Đã chọn ${count(picked.map((i) => i.id))}${pickedSize > 0 ? ', ' + formatSize(pickedSize) : ''}`
+              : searching && shown.length === 100 ? '100 kết quả sát nhất' : `${shown.length} mục`}
+        </footer>
+      </main>
+
+      {dropping && <div className="dropzone"><p>Thả để gửi vào "{title}"</p></div>}
+
+      <TransferPanel />
+
+      <div className="toast" role="status">
+        {message && (
+          <p>
+            {message.text}
+            {message.undo && <button className="plain" onClick={message.undo}>Hoàn tác</button>}
+          </p>
+        )}
+      </div>
+
+      {preview && (
+        <Preview
+          files={files}
+          item={preview}
+          onChange={setPreview}
+          onClose={() => setPreview(null)}
+          onSave={(item) => saveItems([item]).catch(fail)}
+          onThumb={put}
+        />
+      )}
+      {open?.kind === 'new-folder' && typeof place === 'number' && (
+        <NameDialog
+          title="Thư mục mới"
+          action="Tạo"
+          initial=""
+          onClose={() => setOpen(null)}
+          onSubmit={async (name) => put(await catalog.createFolder(place, name))}
+        />
+      )}
+      {open?.kind === 'rename' && (
+        <NameDialog
+          title="Đổi tên"
+          action="Lưu"
+          initial={open.item.name}
+          onClose={() => setOpen(null)}
+          onSubmit={async (name) => put(await catalog.moveItem(open.item.id, open.item.parentId, name))}
+        />
+      )}
+      {open?.kind === 'move' && (
+        <MoveDialog
+          items={open.items}
+          folders={folders}
+          onClose={() => setOpen(null)}
+          onSubmit={(folderId) => moveTo(open.items.map((i) => i.id), folderId)}
+        />
+      )}
+      {open?.kind === 'leave' && (
+        <Modal title="Đăng xuất khỏi thiết bị này?" action="Đăng xuất" onSubmit={leave} onClose={() => setOpen(null)}>
+          <p>
+            Lần sau bạn phải đăng nhập lại cả kho lẫn Telegram. File trong kho không bị ảnh hưởng.
+            {isBusy() && ' Các file đang gửi hoặc tải sẽ bị dừng.'}
+          </p>
+        </Modal>
+      )}
+    </div>
+  )
+}
