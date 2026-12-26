@@ -33,7 +33,10 @@ export async function retry<T>(label: string, signal: AbortSignal | undefined, j
       }
       if (attempt === MAX_RETRIES) throw new Error(`${label} thất bại sau ${MAX_RETRIES} lần thử lại: ${explain(error)}`)
       const seconds = (error as { seconds?: unknown }).seconds
-      await new Promise((done) => setTimeout(done, (typeof seconds === 'number' ? seconds : 2) * 1000))
+      await new Promise<void>((done) => {
+        setTimeout(done, (typeof seconds === 'number' ? seconds : 2) * 1000)
+        signal?.addEventListener('abort', () => done(), { once: true }) // bấm dừng thì thôi chờ
+      })
     }
   }
 }
@@ -103,7 +106,7 @@ export function upload(
   signal: AbortSignal,
 ): Promise<Item> {
   const key = keyOf(file)
-  return alone(key, () => send(key, file, parentId, onProgress, signal))
+  return alone(key, () => send(key, file, parentId, onProgress, signal), signal)
 }
 
 const slices = (file: File) =>

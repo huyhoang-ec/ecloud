@@ -1,43 +1,81 @@
-import { useRef } from 'react'
-import { CloseIcon } from './icons'
-import { cancel, clearFinished, resume, useOnline, useTransfers, type Transfer } from './transfers'
+import { useRef, useState } from 'react'
+import { CloseIcon, FoldIcon, PauseIcon, PlayIcon } from './icons'
+import {
+  clearFinished, drop, isActive, pause, pauseAll, resume, resumeAll, useOnline, useTransfers, type Transfer,
+} from './transfers'
 import type { Unfinished } from './unfinished'
 
-const percent = (t: Transfer) => Math.floor((t.done / t.size) * 100)
+const percent = (done: number, size: number) => `${Math.floor((done / Math.max(size, 1)) * 100)}%`
+
+function timeLeft(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60)
+  if (minutes <= 1) return 'còn dưới 1 phút'
+  if (minutes < 60) return `còn ${minutes} phút`
+  return `còn ${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
+}
 
 function status(t: Transfer, online: boolean): string {
   if (t.state === 'waiting') return 'Đang chờ'
   if (t.state === 'finished') return t.direction === 'up' ? 'Đã gửi' : 'Đã tải'
-  if (t.resume === 'pick') return `Gửi dở ${percent(t)}%`
+  if (t.state === 'paused') return `Tạm dừng ${percent(t.done, t.size)}`
+  if (t.resume === 'pick') return `Gửi dở ${percent(t.done, t.size)}`
   if (t.state === 'failed') return t.error ?? 'Lỗi'
   if (!online) return 'Mất mạng, có mạng sẽ chạy tiếp'
-  return `${t.direction === 'up' ? 'Gửi' : 'Tải'} ${percent(t)}%`
+  return `${t.direction === 'up' ? 'Gửi' : 'Tải'} ${percent(t.done, t.size)}${t.left === undefined ? '' : ` · ${timeLeft(t.left)}`}`
+}
+
+function title(transfers: Transfer[], folded: boolean): string {
+  const active = transfers.filter(isActive)
+  const unfinished = transfers.filter((t) => t.resume).length
+  if (active.length > 0 && folded) {
+    const sum = (of: 'done' | 'size') => active.reduce((total, t) => total + t[of], 0)
+    return `Còn ${active.length} file · ${percent(sum('done'), sum('size'))}`
+  }
+  if (active.length > 0) return `Còn ${active.length} file, đừng đóng tab này`
+  return unfinished > 0 ? `${unfinished} file chưa xong` : 'Đã xong'
 }
 
 // onPick: người dùng đã chọn lại file cho một lần gửi dở.
 export function TransferPanel({ onPick }: { onPick: (upload: Unfinished, file: File) => void }) {
   const transfers = useTransfers()
   const online = useOnline()
+  const [folded, setFolded] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const picking = useRef<Unfinished>(undefined)
   if (transfers.length === 0) return null
-  const active = transfers.filter((t) => t.state === 'waiting' || t.state === 'running').length
-  const paused = transfers.filter((t) => t.resume).length
+  const active = transfers.some(isActive)
+  const paused = transfers.some((t) => t.state === 'paused')
 
   return (
     <section className="transfers" aria-label="Gửi và tải">
       <header>
-        <h2>{active > 0 ? `Còn ${active} file, đừng đóng tab này` : paused > 0 ? `${paused} file chưa xong` : 'Đã xong'}</h2>
-        {active === 0 && <button className="tool" aria-label="Đóng" onClick={clearFinished}><CloseIcon /></button>}
+        <h2>{title(transfers, folded)}</h2>
+        {active && <button className="tool" aria-label="Tạm dừng tất cả" title="Tạm dừng tất cả" onClick={pauseAll}><PauseIcon /></button>}
+        {!active && paused && <button className="tool" aria-label="Chạy tiếp tất cả" title="Chạy tiếp tất cả" onClick={resumeAll}><PlayIcon /></button>}
+        <button
+          className={folded ? 'tool unfold' : 'tool'}
+          aria-label={folded ? 'Mở rộng bảng' : 'Thu gọn bảng'}
+          title={folded ? 'Mở rộng' : 'Thu gọn'}
+          aria-expanded={!folded}
+          onClick={() => setFolded(!folded)}
+        >
+          <FoldIcon />
+        </button>
+        {!active && !transfers.some((t) => t.resume) && (
+          <button className="tool" aria-label="Đóng" title="Đóng" onClick={clearFinished}><CloseIcon /></button>
+        )}
       </header>
-      <ul>
+      <ul hidden={folded}>
         {transfers.map((t) => (
           <li key={t.key}>
             <span className="name" title={t.name}>{t.name}</span>
-            <span className={t.state === 'failed' && t.resume !== 'pick' ? 'error' : 'caption'}>{status(t, online)}</span>
-            {(t.state === 'waiting' || t.state === 'running') && (
-              <button className="tool" aria-label={`Huỷ ${t.name}`} title="Huỷ" onClick={() => cancel(t.key)}><CloseIcon /></button>
+            {isActive(t) && (
+              <button className="tool" aria-label={`Tạm dừng ${t.name}`} title="Tạm dừng" onClick={() => pause(t.key)}><PauseIcon /></button>
             )}
+            {t.state === 'running' && <progress max={t.size} value={t.done} aria-label={t.name} />}
+            <span className={t.state === 'failed' && t.resume !== 'pick' ? 'error' : isActive(t) ? 'caption under' : 'caption'}>
+              {status(t, online)}
+            </span>
             {t.resume && (
               <span className="again">
                 {t.resume === 'retry' ? (
@@ -45,10 +83,9 @@ export function TransferPanel({ onPick }: { onPick: (upload: Unfinished, file: F
                 ) : (
                   <button className="plain" onClick={() => { picking.current = t.upload; picker.current?.click() }}>Chọn lại file để gửi tiếp</button>
                 )}
-                <button className="plain" onClick={() => cancel(t.key)}>Bỏ</button>
+                <button className="plain" title="Bỏ hẳn, xoá phần đã làm" onClick={() => drop(t.key)}>Bỏ</button>
               </span>
             )}
-            {t.state === 'running' && <progress max={t.size} value={t.done} aria-label={t.name} />}
           </li>
         ))}
       </ul>

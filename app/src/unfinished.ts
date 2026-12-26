@@ -57,8 +57,15 @@ export async function load(key: string): Promise<Unfinished | undefined> {
   return found && isFresh(found) ? found : undefined
 }
 
+export const sizeOf = (upload: Unfinished) => upload.parts.reduce((sum, p) => sum + p.size, 0)
+export async function sentSize(key: string): Promise<number> {
+  const upload = await load(key)
+  return upload ? sizeOf(upload) : 0
+}
+
 // Mỗi file chỉ có một nơi được đụng tới tại một thời điểm, kể cả khi mở kho ở hai tab.
-export const alone = <T>(key: string, job: () => Promise<T>): Promise<T> => navigator.locks.request(key, job) as Promise<T>
+export const alone = <T>(key: string, job: () => Promise<T>, signal?: AbortSignal): Promise<T> =>
+  navigator.locks.request(key, { signal }, job) as Promise<T>
 
 // Những file của kho này còn dở, trừ file mà một tab khác đang gửi. Quá hạn thì quên luôn.
 export async function listUnfinished(): Promise<Unfinished[]> {
