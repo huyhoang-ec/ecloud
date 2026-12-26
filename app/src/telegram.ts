@@ -3,6 +3,7 @@ import { InputMedia, TelegramClient } from '@mtcute/web'
 
 const CHANNEL = 'Kho edrive'
 const STORAGE = 'edrive' // tên kho IndexedDB chứa phiên đăng nhập
+const PART_NAME = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.bin$/ // tên do secretName() đặt
 const MAX_SILENCE = 10 * 60 * 1000 // Telegram im lặng quá 10 phút thì coi như lỗi
 
 let tg: TelegramClient
@@ -211,6 +212,50 @@ export async function readSmall(messageIds: number[], onRead: (id: number, data:
   }
   await Promise.all([worker(), worker(), worker()])
 }
+
+// Đọc một khúc bất kỳ của một đoạn, mỗi lần tối đa 1 MB.
+export function rangeReader(messageId: number, signal: AbortSignal) {
+  const find = async () => {
+    const [message] = await tg.getMessages(channel, messageId)
+    if (message?.media?.type !== 'document') throw new Error('không tìm thấy dữ liệu trên Telegram')
+    return message.media
+  }
+  let file: ReturnType<typeof find> | undefined
+  return async (offset: number, limit: number): Promise<Uint8Array> => {
+    file ??= find()
+    try {
+      const location = await file
+      return await tg.downloadChunk({ location, dcId: location.dcId, offset, limit, abortSignal: signal })
+    } catch (error) {
+      file = undefined // địa chỉ file có hạn dùng, nên lỗi thì lần sau hỏi lại
+      throw error
+    }
+  }
+}
+
+// Trong các tin nhắn này, những cái nào còn nằm trên Telegram?
+export async function stillThere(ids: number[]): Promise<Set<number>> {
+  const found = new Set<number>()
+  for (let i = 0; i < ids.length; i += 100) {
+    for (const message of await tg.getMessages(channel, ids.slice(i, i + 100))) {
+      if (message?.media?.type === 'document') found.add(message.id)
+    }
+  }
+  return found
+}
+
+// Các đoạn do edrive gửi trước một thời điểm. Chỉ nhận đúng kiểu tên ngẫu nhiên của edrive,
+// nên không bao giờ đụng tới thứ bạn tự gửi vào kênh hay bản sao lưu sổ.
+export async function partsBefore(time: number): Promise<{ id: number; size: number }[]> {
+  const found: { id: number; size: number }[] = []
+  for await (const { id, date, media } of tg.iterHistory(channel)) {
+    if (media?.type !== 'document' || !PART_NAME.test(media.fileName ?? '')) continue
+    if (date.getTime() < time) found.push({ id, size: media.fileSize ?? 0 })
+  }
+  return found
+}
+
+export const currentChannel = () => channel
 
 export async function removeMessages(ids: number[]): Promise<void> {
   for (let i = 0; i < ids.length; i += 100) await tg.deleteMessagesById(channel, ids.slice(i, i + 100))

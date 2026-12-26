@@ -116,6 +116,37 @@ export async function* unseal(source: Source, size: number, purpose: Purpose = '
   }
 }
 
+// Mở riêng khoảng từ a đến trước b, không cần đi từ đầu đoạn. Dùng để tua video.
+// Mỗi khối có tem riêng, nên phần được đưa ra vẫn là phần đã kiểm tra.
+export function unsealAt(read: (a: number, b: number) => Promise<Bytes>, size: number) {
+  let key: Promise<CryptoKey> | undefined
+  const openKey = async () => {
+    const header = await read(0, HEADER)
+    if (header[0] !== VERSION) throw new Error('dữ liệu không đúng định dạng mã hoá')
+    return derive(header.slice(1), 'part')
+  }
+  const blocks = countBlocks(size)
+  return async (a: number, b: number): Promise<Bytes> => {
+    key ??= openKey()
+    key.catch(() => { key = undefined })
+    const opened = await key
+    const first = Math.floor(a / BLOCK)
+    const last = Math.floor((b - 1) / BLOCK)
+    const out = new Uint8Array(b - a)
+    await Promise.all(Array.from({ length: last - first + 1 }, async (_, n) => {
+      const i = first + n
+      const at = HEADER + i * (BLOCK + TAG)
+      const sealed = await read(at, at + blockSize(size, i) + TAG)
+      const plain = new Uint8Array(await crypto.subtle
+        .decrypt({ name: 'AES-GCM', iv: nonce(i, i === blocks - 1) }, opened, sealed)
+        .catch(() => { throw new Error('dữ liệu đã bị sửa hoặc sai chìa khoá') }))
+      const start = i * BLOCK
+      out.set(plain.subarray(Math.max(0, a - start), b - start), Math.max(0, start - a))
+    }))
+    return out
+  }
+}
+
 // Mở một dữ liệu nhỏ nằm trọn trong bộ nhớ, như ảnh thu nhỏ hay bản sao lưu.
 export async function unsealSmall(sealed: Uint8Array, purpose: Purpose = 'part'): Promise<Blob> {
   const body = sealed.length - HEADER

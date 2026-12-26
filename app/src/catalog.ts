@@ -180,7 +180,7 @@ export async function loadExpired(days: number): Promise<{ id: number; messageId
 
 export interface Snapshot {
   nodes: Row[]
-  parts: object[]
+  parts: { message_id: number }[]
   vault: Vault | null
   channel_id: number
   backups: Backup[]

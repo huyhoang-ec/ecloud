@@ -39,6 +39,13 @@ const IMAGE_TYPES: Record<string, string> = {
 export const imageType = (item: Item): string | undefined =>
   item.kind === 'file' ? IMAGE_TYPES[extension(item.name)] : undefined
 
+// Trình duyệt tự xem bên trong để biết kiểu nén, nên mov và m4v khai là mp4 cũng được.
+const VIDEO_TYPES: Record<string, string> = {
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm',
+}
+export const videoType = (item: { name: string; kind?: string }): string | undefined =>
+  item.kind === 'folder' ? undefined : VIDEO_TYPES[extension(item.name)]
+
 export const sortByName = (a: Item, b: Item) =>
   a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' })
 

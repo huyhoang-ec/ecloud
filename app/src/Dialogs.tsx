@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { sortByName, type Item } from './item'
+import { formatSize, sortByName, type Item } from './item'
+import { findOrphans, removeOrphans } from './orphans'
 
 export function Modal({ title, action, disabled, onSubmit, onClose, children }: {
   title: string
@@ -35,6 +36,45 @@ export function Modal({ title, action, disabled, onSubmit, onClose, children }: 
         </footer>
       </form>
     </dialog>
+  )
+}
+
+// Dọn đoạn rác: tìm trước, cho xem bao nhiêu, bấm xác nhận mới xoá.
+export function OrphanDialog({ onDone, onClose }: { onDone: (count: number) => void; onClose: () => void }) {
+  const [found, setFound] = useState<{ ids: number[]; size: number }>()
+  const [error, setError] = useState('')
+  useEffect(() => { findOrphans().then(setFound, (e: Error) => setError(e.message)) }, [])
+
+  return (
+    <Modal
+      title="Dọn đoạn rác trên Telegram"
+      action="Xoá hẳn"
+      disabled={!found || found.ids.length === 0}
+      onSubmit={async () => {
+        await removeOrphans(found!.ids)
+        onDone(found!.ids.length)
+      }}
+      onClose={onClose}
+    >
+      {error ? (
+        <p className="error" role="alert">Không tìm được: {error}</p>
+      ) : !found ? (
+        <p role="status">Đang tìm…</p>
+      ) : found.ids.length === 0 ? (
+        <p role="status">Không có đoạn rác nào.</p>
+      ) : (
+        <>
+          <p role="status">
+            Có {found.ids.length} đoạn, {formatSize(found.size)}, không file nào trong kho dùng tới.
+            Đây thường là phần còn lại của những lần gửi bị ngắt hơn một tuần trước.
+          </p>
+          <p>
+            <strong>Xoá là mất hẳn.</strong> Nếu vừa khôi phục kho từ một bản sao lưu cũ, đừng dọn:
+            file gửi sau bản sao lưu đó cũng nằm trong số này.
+          </p>
+        </>
+      )}
+    </Modal>
   )
 }
 

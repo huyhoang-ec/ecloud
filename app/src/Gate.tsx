@@ -5,6 +5,7 @@ import * as catalog from './catalog'
 import { useMaster } from './crypto'
 import * as telegram from './telegram'
 import { clearThumbs } from './thumbs'
+import { forgetAll } from './unfinished'
 import * as vault from './vault'
 
 interface Field {
@@ -310,5 +311,6 @@ export async function leave(): Promise<void> {
   await vault.forget()
   await catalog.signOut().catch(() => {})
   await clearThumbs()
+  await forgetAll().catch(() => {}) // danh sách gửi dở có tên file, không để lại trên thiết bị này
   location.href = '/'
 }

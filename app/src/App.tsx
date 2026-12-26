@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { backUpIfOld } from './backup'
 import * as catalog from './catalog'
-import { Modal, MoveDialog, NameDialog } from './Dialogs'
+import { Modal, MoveDialog, NameDialog, OrphanDialog } from './Dialogs'
 import { dropProps, isFileDrag } from './drag'
 import { leave } from './Gate'
 import {
@@ -15,12 +15,13 @@ import { saveItems } from './save'
 import { search } from './search'
 import { Sidebar } from './Sidebar'
 import { removeMessages } from './telegram'
-import { addUpload, isBusy } from './transfers'
+import { addUpload, isBusy, showUnfinished } from './transfers'
 import { TransferPanel } from './TransferPanel'
+import { listUnfinished, type Unfinished } from './unfinished'
 
 type Sort = 'name' | 'date' | 'size'
 type Place = number | 'trash'
-type Open = { kind: 'new-folder' } | { kind: 'rename'; item: Item } | { kind: 'move'; items: Item[] } | { kind: 'leave' } | null
+type Open = { kind: 'new-folder' } | { kind: 'rename'; item: Item } | { kind: 'move'; items: Item[] } | { kind: 'orphans' } | { kind: 'leave' } | null
 
 const compare: Record<Sort, (a: Item, b: Item) => number> = {
   name: sortByName,
@@ -85,6 +86,7 @@ export function App() {
       await backUpIfOld(items)
     }
     start().catch(fail)
+    listUnfinished().then(showUnfinished, () => {})
 
     // Quay lại tab sau hơn một phút thì đọc lại, phòng khi thiết bị khác vừa thay đổi.
     let left = Date.now()
@@ -152,14 +154,23 @@ export function App() {
     else location.hash = `#/folder/${item.id}`
   }
 
+  function send(file: File, folderId: number) {
+    addUpload(file, folderId, (item) => {
+      put(item)
+      if (item.name !== file.name.trim().normalize('NFC')) setMessage({ text: `Đã có tên đó, nên lưu thành "${item.name}"` })
+    })
+  }
+
   function sendFiles(list: File[]) {
-    if (typeof place !== 'number') return
-    for (const file of list) {
-      addUpload(file, place, (item) => {
-        put(item)
-        if (item.name !== file.name.trim().normalize('NFC')) setMessage({ text: `Đã có tên đó, nên lưu thành "${item.name}"` })
-      })
+    if (typeof place === 'number') for (const file of list) send(file, place)
+  }
+
+  // Gửi tiếp vào đúng thư mục cũ. Thư mục đó không còn thì vào thư mục ngoài cùng.
+  function sendAgain(upload: Unfinished, file: File) {
+    if (file.name !== upload.name || file.size !== upload.size) {
+      return setMessage({ text: `File vừa chọn không phải "${upload.name}" đang gửi dở` })
     }
+    send(file, folders.some((f) => f.id === upload.parentId) ? upload.parentId : 0)
   }
 
   // Làm lần lượt từng mục. Lỗi ở mục nào thì dừng ở đó.
@@ -253,6 +264,7 @@ export function App() {
           <h1>{title}</h1>
 
           <div className="tools">
+            {inTrash && <button className="plain" onClick={() => setOpen({ kind: 'orphans' })}>Dọn đoạn rác</button>}
             {picked.length > 0 && inTrash && (
               <button className="tool" title="Khôi phục" aria-label="Khôi phục" onClick={() => restore(picked.map((i) => i.id)).catch(fail)}><RestoreIcon /></button>
             )}
@@ -377,7 +389,7 @@ export function App() {
 
       {dropping && <div className="dropzone"><p>Thả để gửi vào "{title}"</p></div>}
 
-      <TransferPanel />
+      <TransferPanel onPick={sendAgain} />
 
       <div className="toast" role="status">
         {message && (
@@ -422,6 +434,12 @@ export function App() {
           folders={folders}
           onClose={() => setOpen(null)}
           onSubmit={(folderId) => moveTo(open.items.map((i) => i.id), folderId)}
+        />
+      )}
+      {open?.kind === 'orphans' && (
+        <OrphanDialog
+          onDone={(n) => setMessage({ text: `Đã xoá ${n} đoạn rác` })}
+          onClose={() => setOpen(null)}
         />
       )}
       {open?.kind === 'leave' && (

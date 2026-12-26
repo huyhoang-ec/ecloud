@@ -11,6 +11,8 @@ function lockdown(supabaseUrl: string): Plugin {
     "script-src 'self' 'wasm-unsafe-eval'", // wasm: phần mã hoá của Telegram
     "style-src 'self'",
     "img-src 'self' blob: data:",
+    "media-src 'self' blob:", // video: phát từ kho, và lấy khung hình của file sắp gửi
+    "worker-src 'self'",
     `connect-src 'self' ${supabaseUrl} wss://*.web.telegram.org`,
     "base-uri 'none'",
     "form-action 'none'",
