@@ -1,5 +1,6 @@
 // Hàng đợi gửi và tải: mỗi chiều làm lần lượt từng file, có phần trăm và nút huỷ.
 import { useSyncExternalStore } from 'react'
+import { requestBackup } from './backup'
 import { download, upload, type Sink } from './files'
 import type { Item } from './item'
 
@@ -17,6 +18,7 @@ type Job = (onProgress: (done: number) => void, signal: AbortSignal) => Promise<
 
 let list: Transfer[] = []
 let lastKey = 0
+let uploaded = false // có file mới kể từ lần sao lưu sổ gần nhất
 const jobs = new Map<number, Job>()
 const controllers = new Map<number, AbortController>()
 const listeners = new Set<() => void>()
@@ -32,7 +34,14 @@ const change = (key: number, part: Partial<Transfer>) =>
 async function pump(direction: 'up' | 'down'): Promise<void> {
   if (list.some((t) => t.direction === direction && t.state === 'running')) return
   const next = list.find((t) => t.direction === direction && t.state === 'waiting')
-  if (!next) return
+  if (!next) {
+    // Gửi xong cả đợt thì sao lưu sổ.
+    if (direction === 'up' && uploaded) {
+      uploaded = false
+      void requestBackup()
+    }
+    return
+  }
   const controller = new AbortController()
   controllers.set(next.key, controller)
   change(next.key, { state: 'running' })
@@ -55,7 +64,10 @@ function add(direction: 'up' | 'down', name: string, size: number, job: Job): vo
 }
 
 export function addUpload(file: File, parentId: number, onSaved: (item: Item) => void): void {
-  add('up', file.name, file.size, async (onProgress, signal) => onSaved(await upload(file, parentId, onProgress, signal)))
+  add('up', file.name, file.size, async (onProgress, signal) => {
+    onSaved(await upload(file, parentId, onProgress, signal))
+    uploaded = true
+  })
 }
 
 export function addDownload(item: Item, openSink: () => Promise<Sink>): void {

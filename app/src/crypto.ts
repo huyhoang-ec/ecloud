@@ -15,6 +15,7 @@ const BLOCK = 256 * 1024
 
 type Bytes = Uint8Array<ArrayBuffer>
 export type Source = AsyncIterable<Uint8Array>
+type Purpose = 'part' | 'backup' // mỗi loại dữ liệu có khoá riêng, không tráo cho nhau được
 
 let master: CryptoKey | undefined
 
@@ -23,9 +24,9 @@ export function useMaster(key: CryptoKey): void {
   master = key
 }
 
-function partKey(salt: Bytes): Promise<CryptoKey> {
+function derive(salt: Bytes, purpose: Purpose): Promise<CryptoKey> {
   if (!master) throw new Error('Kho chưa được mở khoá')
-  const info = new TextEncoder().encode('edrive part v1')
+  const info = new TextEncoder().encode(`edrive ${purpose} v1`)
   return crypto.subtle.deriveKey(
     { name: 'HKDF', hash: 'SHA-256', salt, info },
     master,
@@ -77,11 +78,11 @@ function reader(source: Source) {
   }
 }
 
-export async function* seal(source: Source, size: number): AsyncGenerator<Bytes> {
+export async function* seal(source: Source, size: number, purpose: Purpose = 'part'): AsyncGenerator<Bytes> {
   const input = reader(source)
   try {
     const salt = crypto.getRandomValues(new Uint8Array(SALT)) // gửi lại lần nào là salt mới lần đó
-    const key = await partKey(salt)
+    const key = await derive(salt, purpose)
     yield new Uint8Array([VERSION, ...salt])
     const blocks = countBlocks(size)
     for (let i = 0; i < blocks; i++) {
@@ -95,12 +96,12 @@ export async function* seal(source: Source, size: number): AsyncGenerator<Bytes>
 }
 
 // Chỉ đưa ra những khối đã kiểm tra tem.
-export async function* unseal(source: Source, size: number): AsyncGenerator<Bytes> {
+export async function* unseal(source: Source, size: number, purpose: Purpose = 'part'): AsyncGenerator<Bytes> {
   const input = reader(source)
   try {
     const header = await input.take(HEADER)
     if (header[0] !== VERSION) throw new Error('dữ liệu không đúng định dạng mã hoá')
-    const key = await partKey(header.slice(1))
+    const key = await derive(header.slice(1), purpose)
     const blocks = countBlocks(size)
     for (let i = 0; i < blocks; i++) {
       const sealed = await input.take(blockSize(size, i) + TAG)
@@ -115,11 +116,11 @@ export async function* unseal(source: Source, size: number): AsyncGenerator<Byte
   }
 }
 
-// Mở một dữ liệu nhỏ nằm trọn trong bộ nhớ, như ảnh thu nhỏ.
-export async function unsealSmall(sealed: Uint8Array): Promise<Blob> {
+// Mở một dữ liệu nhỏ nằm trọn trong bộ nhớ, như ảnh thu nhỏ hay bản sao lưu.
+export async function unsealSmall(sealed: Uint8Array, purpose: Purpose = 'part'): Promise<Blob> {
   const body = sealed.length - HEADER
   const size = body - TAG * Math.ceil(body / (BLOCK + TAG))
   const blocks: Bytes[] = []
-  for await (const block of unseal((async function* () { yield sealed })(), size)) blocks.push(block)
+  for await (const block of unseal((async function* () { yield sealed })(), size, purpose)) blocks.push(block)
   return new Blob(blocks)
 }

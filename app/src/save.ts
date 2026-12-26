@@ -1,6 +1,6 @@
 // Chọn nơi lưu khi tải về. File nhỏ vào thư mục Downloads, file lớn thì ghi thẳng ra ổ đĩa.
 import { diskSink, memorySink, type Sink } from './files'
-import type { Item } from './item'
+import { numbered, type Item } from './item'
 import { addDownload } from './transfers'
 
 const BIG = 200_000_000
@@ -27,9 +27,8 @@ const inMemory = (item: Item) => async (): Promise<Sink> => {
 
 // Không ghi đè file có sẵn: 'anh.jpg' đã có thì lưu thành 'anh (1).jpg'.
 async function newFile(folder: FileSystemDirectoryHandle, name: string): Promise<FileSystemFileHandle> {
-  const dot = name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length
   for (let i = 0; ; i++) {
-    const candidate = i === 0 ? name : `${name.slice(0, dot)} (${i})${name.slice(dot)}`
+    const candidate = numbered(name, i)
     try {
       await folder.getFileHandle(candidate)
     } catch (error) {

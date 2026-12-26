@@ -3,14 +3,14 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { addFile, CatalogError, findByMessage, loadParts, setThumb, type Part } from './catalog'
 import { seal, sealedSize, unseal, type Source } from './crypto'
-import { imageType, type Item } from './item'
+import { imageType, numbered, type Item } from './item'
 import { explain, readPart, removeMessages, sendPart } from './telegram'
 
 const PART_SIZE = 1999 * 1024 * 1024 // Telegram nhận tối đa 2000 MB, chừa chỗ cho phần mã hoá thêm vào
 const MAX_RETRIES = 3
 
 // Thử lại tối đa 3 lần. Bấm huỷ thì dừng ngay.
-async function retry<T>(label: string, signal: AbortSignal | undefined, job: () => Promise<T>): Promise<T> {
+export async function retry<T>(label: string, signal: AbortSignal | undefined, job: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       signal?.throwIfAborted()
@@ -59,7 +59,27 @@ function toStream(source: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array
 // Tên trên Telegram là dãy ngẫu nhiên, để tên file không lộ ra ở đó.
 const secretName = () => crypto.randomUUID() + '.bin'
 
+// Mã hoá rồi gửi một dữ liệu nhỏ nằm trọn trong bộ nhớ.
+export const sendSealed = (data: Blob, purpose: 'part' | 'backup', name: string) =>
+  sendPart(toStream(seal(read(data.stream()), data.size, purpose)), sealedSize(data.size), name)
+
 // --- Gửi ---
+
+// Ghi file vào sổ. Trùng tên thì thêm (1), (2)... cho đến khi được.
+async function record(file: File, parentId: number, thumb: number | null, parts: Part[]): Promise<Item> {
+  for (let copy = 0; ; copy++) {
+    try {
+      return await addFile(parentId, numbered(file.name, copy), file.size, thumb, parts)
+    } catch (error) {
+      // Mạng chập chờn: sổ có thể đã ghi xong dù báo lỗi, nên hỏi lại sổ trước khi làm gì tiếp.
+      const saved = await findByMessage(parts[0]!.messageId).catch(() => undefined)
+      if (saved) return saved
+      const { message, refused, code } = error as CatalogError
+      if (saved === undefined || !refused) throw new CatalogError(message, false)
+      if (code !== '23505') throw error
+    }
+  }
+}
 
 export async function upload(
   file: File,
@@ -89,15 +109,11 @@ export async function upload(
 
     const thumb = file.type.startsWith('image/') ? await sendThumb(file).catch(() => null) : null
     if (thumb !== null) sent.push(thumb)
-    return await addFile(parentId, file.name, file.size, thumb, parts)
+    return await record(file, parentId, thumb, parts)
   } catch (error) {
-    if (error instanceof CatalogError) {
-      // Mạng chập chờn: sổ có thể đã ghi xong dù báo lỗi. Hỏi lại sổ trước khi dọn, để khỏi xoá nhầm.
-      const saved = await findByMessage(parts[0]!.messageId).catch(() => undefined)
-      if (saved) return saved
-      if (saved === undefined || !error.refused) throw error // chưa chắc chắn thì không xoá
-    }
-    if (sent.length > 0) await removeMessages(sent).catch(() => {})
+    // Chưa chắc sổ đã ghi hay chưa thì không xoá, để khỏi mất file.
+    const unsure = error instanceof CatalogError && !error.refused
+    if (!unsure && sent.length > 0) await removeMessages(sent).catch(() => {})
     throw error
   }
 }
@@ -118,7 +134,7 @@ async function sendThumb(source: Blob): Promise<number> {
   bitmap.close()
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.8))
   if (!blob) throw new Error('không tạo được ảnh thu nhỏ')
-  return sendPart(toStream(seal(read(blob.stream()), blob.size)), sealedSize(blob.size), secretName())
+  return sendSealed(blob, 'part', secretName())
 }
 
 export const addThumb = async (item: Item, source: Blob) => setThumb(item.id, await sendThumb(source))

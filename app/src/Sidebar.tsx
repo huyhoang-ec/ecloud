@@ -1,7 +1,18 @@
 import { useState } from 'react'
+import { requestBackup, useBackupStatus } from './backup'
 import { dropProps } from './drag'
 import { DriveIcon, FolderArt, NextIcon, TrashIcon } from './icons'
 import { sortByName, type Item } from './item'
+
+function BackupStatus() {
+  const { at, running, error } = useBackupStatus()
+  const time = at && new Date(at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+  return (
+    <button className="plain backup" disabled={running} title={error || 'Bấm để sao lưu ngay'} onClick={() => void requestBackup()}>
+      {running ? 'Đang sao lưu sổ…' : error ? 'Sao lưu sổ bị lỗi, bấm để thử lại' : time ? `Sao lưu sổ: ${time}` : 'Chưa sao lưu sổ'}
+    </button>
+  )
+}
 
 interface Props {
   folders: Item[]
@@ -63,6 +74,7 @@ export function Sidebar({ folders, current, openIds, onMove, onLogout }: Props) 
       </a>
       <h2>Thư mục</h2>
       <ul className="tree">{branch(0, 0)}</ul>
+      <BackupStatus />
       <button className="plain logout" onClick={onLogout}>Đăng xuất</button>
     </nav>
   )

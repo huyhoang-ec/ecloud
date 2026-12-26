@@ -34,7 +34,7 @@ export function toCode(secret: Uint8Array): string {
   return letters.join('').match(/.{4}/g)!.join('-')
 }
 
-function fromCode(code: string): Bytes | null {
+export function readCode(code: string): Bytes | null {
   const letters = [...code.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')]
   const values = letters.map((letter) => LETTERS.indexOf(letter))
   if (values.length !== (SECRET * 8) / 5 || values.includes(-1)) return null
@@ -47,7 +47,7 @@ function fromCode(code: string): Bytes | null {
 const importMaster = (secret: Bytes) =>
   crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey', 'deriveBits']) // false: không ai xuất ngược ra được
 
-async function checkOf(master: CryptoKey): Promise<string> {
+export async function checkOf(master: CryptoKey): Promise<string> {
   const info = new TextEncoder().encode('edrive check v1')
   const bits = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info }, master, 128)
   return encode(new Uint8Array(bits))
@@ -77,7 +77,7 @@ export async function unlock(vault: Vault, password: string): Promise<CryptoKey 
 
 // null là sai mã khôi phục.
 export async function recover(vault: Vault, code: string): Promise<Bytes | null> {
-  const secret = fromCode(code)
+  const secret = readCode(code)
   if (!secret) return null
   return (await checkOf(await importMaster(secret))) === vault.check ? secret : null
 }

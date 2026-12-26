@@ -1,5 +1,6 @@
 // Cửa vào kho: đăng nhập web, nhập API_ID lần đầu, đăng nhập Telegram, mở khoá mã hoá, rồi mở kho.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { backupName, requestBackup, restore } from './backup'
 import * as catalog from './catalog'
 import { useMaster } from './crypto'
 import * as telegram from './telegram'
@@ -120,8 +121,8 @@ async function askNewPassword(ask: Ask): Promise<string> {
   }
 }
 
-// Trả về chìa chính của kho.
-async function openVault(ask: Ask, saved: vault.Vault | null): Promise<CryptoKey> {
+// Trả về chìa chính của kho. onNewPassword: gọi khi vừa đổi mật khẩu bằng mã khôi phục.
+async function openVault(ask: Ask, saved: vault.Vault | null, onNewPassword: () => void): Promise<CryptoKey> {
   if (!saved) {
     // Lần đầu: chỉ lưu két sau khi người dùng xác nhận đã cất mã khôi phục.
     const password = await askNewPassword(ask)
@@ -152,9 +153,37 @@ async function openVault(ask: Ask, saved: vault.Vault | null): Promise<CryptoKey
       const secret = await vault.recover(saved, code!)
       if (!secret) continue
       await catalog.saveVault(await vault.lock(secret, await askNewPassword(ask)), saved)
+      onNewPassword()
       return vault.open(secret)
     }
     error = ''
+  }
+}
+
+const foundStore = (date: Date) => ({
+  title: 'Tìm thấy kho cũ',
+  note: `Telegram có bản sao lưu sổ lúc ${date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}. Nhập mã khôi phục để dựng lại kho. Nếu tạo kho mới, kho cũ vẫn nằm yên trong Telegram.`,
+  action: 'Khôi phục',
+  other: 'Tạo kho mới',
+  fields: [{ name: 'code', label: 'Mã khôi phục', autoComplete: 'off' }],
+})
+
+// Supabase còn trống nhưng Telegram đã có kho: hỏi xem có muốn dựng lại không.
+async function offerRestore(ask: Ask): Promise<void> {
+  const store = await telegram.findStore()
+  if (!store) return
+  for (let error = ''; ; error = 'Mã khôi phục chưa đúng') {
+    const { code, other } = await ask({ ...foundStore(store.date), error })
+    if (other) return
+    const secret = vault.readCode(code!)
+    if (!secret) continue
+    const key = await vault.open(secret)
+    const check = await vault.checkOf(key)
+    if (backupName(check) !== store.name) continue
+    useMaster(key)
+    await restore(store.channelId, check)
+    await vault.remember(key)
+    return
   }
 }
 
@@ -190,13 +219,20 @@ async function open(ask: Ask): Promise<void> {
     }
   }
 
+  if (settings.channelId === null && !settings.vault) {
+    await offerRestore(ask)
+    settings = (await catalog.loadSettings())!
+  }
+
   // 4. Mở kênh chứa file
   await telegram.openChannel(settings.channelId, catalog.saveChannel)
 
   // 5. Mở khoá mã hoá
-  const key = await openVault(ask, settings.vault)
+  let newPassword = false
+  const key = await openVault(ask, settings.vault, () => { newPassword = true })
   await vault.remember(key)
   useMaster(key)
+  if (newPassword) void requestBackup() // để bản sao lưu không còn đòi mật khẩu cũ
 }
 
 export function Gate({ children }: { children: ReactNode }) {

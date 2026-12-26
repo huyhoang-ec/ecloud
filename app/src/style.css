@@ -75,6 +75,8 @@ input:not([type='radio']), select { background: var(--bg); border: 1px solid var
 
 .login .code { display: block; margin: 12px 0; padding: 12px; border: 1px solid var(--line, #8884); border-radius: 8px; color: var(--text, inherit); font: 600 16px/1.7 ui-monospace, Consolas, monospace; user-select: all; }
 
+.sidebar .backup { font-size: 12px; color: var(--muted); text-align: left; }
+
 /* Khung chính */
 .app { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100vh; }
 .sidebar { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; overflow-y: auto; }
@@ -172,6 +174,7 @@ dialog { border: 0; padding: 0; color: var(--text); margin: auto; }
 .toast button:hover { background: none; }
 
 @media (max-width: 760px) {
+  .sidebar .backup { display: none; }
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .sidebar { flex-direction: row; align-items: center; gap: 4px; padding: 6px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
   .brand { padding: 0 8px; }

@@ -22,6 +22,13 @@ const DAY = 24 * 60 * 60 * 1000
 export const daysLeft = (item: Item) =>
   Math.max(0, Math.ceil(((item.deletedAt ?? 0) + TRASH_DAYS * DAY - Date.now()) / DAY))
 
+// Bản sao thứ mấy của một tên: 'anh.jpg', 'anh (1).jpg', 'anh (2).jpg'...
+export function numbered(name: string, copy: number): string {
+  if (copy === 0) return name
+  const dot = name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length
+  return `${name.slice(0, dot)} (${copy})${name.slice(dot)}`
+}
+
 export const extension = (name: string) => (name.includes('.') ? name.split('.').at(-1)!.toLowerCase() : '')
 
 // Chỉ những loại ảnh này được mở ngay trong trang. Loại khác (SVG, HTML...) có thể chứa mã độc.

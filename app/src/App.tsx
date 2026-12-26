@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { backUpIfOld } from './backup'
 import * as catalog from './catalog'
 import { Modal, MoveDialog, NameDialog } from './Dialogs'
 import { dropProps, isFileDrag } from './drag'
@@ -67,7 +68,11 @@ export function App() {
 
   // --- Sổ: đọc một lần khi mở, sau đó chỉ cập nhật mục vừa thay đổi ---
 
-  const reload = useCallback(() => catalog.loadItems().then(setAll), [])
+  const reload = useCallback(async () => {
+    const items = await catalog.loadItems()
+    setAll(items)
+    return items
+  }, [])
 
   const put = useCallback((item: Item) => {
     setAll((items) => [...(items ?? []).filter((i) => i.id !== item.id), item])
@@ -75,8 +80,9 @@ export function App() {
 
   useEffect(() => {
     const start = async () => {
-      await reload()
-      if ((await cleanTrash()) > 0) await reload()
+      let items = await reload()
+      if ((await cleanTrash()) > 0) items = await reload()
+      await backUpIfOld(items)
     }
     start().catch(fail)
 
@@ -84,7 +90,7 @@ export function App() {
     let left = Date.now()
     const back = () => {
       if (document.hidden) left = Date.now()
-      else if (Date.now() - left > 60_000) reload().catch(fail)
+      else if (Date.now() - left > 60_000) reload().then(backUpIfOld).catch(fail)
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
@@ -148,11 +154,12 @@ export function App() {
 
   function sendFiles(list: File[]) {
     if (typeof place !== 'number') return
-    const names = new Set(placed.filter((i) => i.parentId === place).map((i) => i.name))
-    const fresh = list.filter((f) => !names.has(f.name.normalize('NFC')))
-    for (const file of fresh) addUpload(file, place, put)
-    const skipped = list.length - fresh.length
-    if (skipped > 0) setMessage({ text: `Bỏ qua ${skipped} file vì đã có tên đó trong thư mục này` })
+    for (const file of list) {
+      addUpload(file, place, (item) => {
+        put(item)
+        if (item.name !== file.name.trim().normalize('NFC')) setMessage({ text: `Đã có tên đó, nên lưu thành "${item.name}"` })
+      })
+    }
   }
 
   // Làm lần lượt từng mục. Lỗi ở mục nào thì dừng ở đó.

@@ -11,7 +11,7 @@ const supabase = createClient(url || 'http://localhost', key || 'missing')
 
 export class CatalogError extends Error {
   // refused: Supabase đã trả lời là từ chối, nên chắc chắn chưa ghi gì.
-  constructor(message: string, readonly refused: boolean) {
+  constructor(message: string, readonly refused: boolean, readonly code = '') {
     super(message)
   }
 }
@@ -28,7 +28,7 @@ function unwrap<T>(result: { data: T; error: { message: string; code?: string } 
   const { data, error } = result
   if (error) {
     const message = KNOWN[error.code ?? ''] ?? (error.code ? sentence(error.message) : 'Không kết nối được Supabase')
-    throw new CatalogError(message, Boolean(error.code))
+    throw new CatalogError(message, Boolean(error.code), error.code)
   }
   return data as NonNullable<T>
 }
@@ -54,18 +54,26 @@ export async function signOut(): Promise<void> {
 
 // --- Cài đặt ---
 
+// Một bản sao lưu của sổ, nằm ở tin nhắn nào.
+export interface Backup {
+  id: number
+  at: string
+  hash: string
+}
+
 export interface Settings {
   apiId: number
   apiHash: string
   channelId: number | null
   vault: Vault | null // chìa chính đã bọc bằng mật khẩu mã hoá
+  backups: Backup[] // cũ nhất đứng đầu
 }
 
 export async function loadSettings(): Promise<Settings | null> {
   const [row] = unwrap(await supabase.from('settings').select('*'))
   if (!row) return null
-  if (row.vault === undefined) throw new Error('Supabase chưa có phần mã hoá: hãy chạy lại file supabase/schema.sql')
-  return { apiId: row.api_id, apiHash: row.api_hash, channelId: row.channel_id, vault: row.vault }
+  if (row.backups === undefined) throw new Error('Supabase cần cập nhật: hãy chạy lại file supabase/schema.sql')
+  return { apiId: row.api_id, apiHash: row.api_hash, channelId: row.channel_id, vault: row.vault, backups: row.backups }
 }
 
 export async function saveSettings(apiId: number, apiHash: string): Promise<void> {
@@ -90,7 +98,7 @@ export interface Part {
   hash: string
 }
 
-interface Row {
+export interface Row {
   id: number
   parent_id: number | null
   name: string
@@ -102,7 +110,7 @@ interface Row {
   deleted_at: string | null
 }
 
-const toItem = (row: Row): Item => ({
+export const toItem = (row: Row): Item => ({
   id: row.id,
   parentId: row.parent_id ?? 0,
   name: row.name,
@@ -166,6 +174,28 @@ export async function findByMessage(messageId: number): Promise<Item | null> {
 export async function loadExpired(days: number): Promise<{ id: number; messageIds: number[] }[]> {
   const rows = unwrap(await supabase.rpc('expired_nodes', { days })) as { node_id: number; message_ids: number[] }[]
   return rows.map((r) => ({ id: r.node_id, messageIds: r.message_ids }))
+}
+
+// --- Sao lưu ---
+
+export interface Snapshot {
+  nodes: Row[]
+  parts: object[]
+  vault: Vault | null
+  channel_id: number
+  backups: Backup[]
+}
+
+export const exportCatalog = async () => unwrap(await supabase.rpc('export_catalog')) as Snapshot
+
+export const addBackup = async (backup: Backup) => unwrap(await supabase.rpc('add_backup', { entry: backup })) as Backup[]
+
+export async function dropBackups(ids: number[]): Promise<void> {
+  unwrap(await supabase.rpc('drop_backups', { ids }))
+}
+
+export async function restoreCatalog(snapshot: Snapshot): Promise<void> {
+  unwrap(await supabase.rpc('restore_catalog', { snapshot }))
 }
 
 export async function forgetItem(id: number): Promise<void> {

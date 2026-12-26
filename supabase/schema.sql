@@ -53,6 +53,7 @@ create table if not exists public.settings (
 -- Thêm sau, cho phần mã hoá.
 alter table public.nodes add column if not exists encrypted boolean not null default false;
 alter table public.settings add column if not exists vault jsonb; -- chìa chính đã bọc bằng mật khẩu mã hoá
+alter table public.settings add column if not exists backups jsonb not null default '[]'; -- các bản sao lưu sổ trên Telegram
 
 -- ===== Khoá: chỉ chủ kho đọc và ghi được =====
 
@@ -78,7 +79,7 @@ grant select, insert, update, delete on public.nodes, public.parts, public.setti
 create or replace function private.check_parent() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if new.parent_id is null then return new; end if;
+  if new.parent_id is null or current_setting('edrive.restoring', true) = 'on' then return new; end if;
 
   if not exists (select 1 from public.nodes where id = new.parent_id and kind = 'folder') then
     raise exception 'không tìm thấy thư mục';
@@ -238,6 +239,60 @@ language sql security invoker set search_path = '' as $$
   update public.settings set channel_id = new_channel_id where id = 1
 $$;
 
+-- ===== Sao lưu và khôi phục sổ =====
+
+-- Chụp cả sổ trong một lần, để các bảng luôn khớp nhau.
+create or replace function public.export_catalog() returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select jsonb_build_object(
+    'nodes', (select coalesce(jsonb_agg(to_jsonb(n) order by n.id), '[]') from public.nodes n),
+    'parts', (select coalesce(jsonb_agg(to_jsonb(p) order by p.node_id, p.part_no), '[]') from public.parts p),
+    'vault', s.vault, 'channel_id', s.channel_id, 'backups', s.backups
+  ) from public.settings s where s.id = 1
+$$;
+
+create or replace function public.add_backup(entry jsonb) returns jsonb
+language sql security invoker set search_path = '' as $$
+  update public.settings set backups = case
+      when exists (select 1 from jsonb_array_elements(backups) b where b -> 'id' = entry -> 'id') then backups
+      else backups || jsonb_build_array(entry)
+    end
+    where id = 1 returning backups
+$$;
+
+create or replace function public.drop_backups(ids bigint[]) returns void
+language sql security invoker set search_path = '' as $$
+  update public.settings set backups = (
+    select coalesce(jsonb_agg(b order by place), '[]')
+    from jsonb_array_elements(backups) with ordinality as list (b, place)
+    where not (b ->> 'id')::bigint = any (ids)
+  ) where id = 1
+$$;
+
+-- Chỉ dựng lại vào một kho còn trống, không bao giờ ghi đè.
+create or replace function public.restore_catalog(snapshot jsonb) returns void
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if exists (select 1 from public.nodes) or exists (select 1 from public.settings where vault is not null) then
+    raise exception 'kho này không trống nên không khôi phục đè lên được';
+  end if;
+
+  perform set_config('edrive.restoring', 'on', true); -- dữ liệu cũ đã đúng, không cần kiểm tra thư mục chứa
+  insert into public.nodes overriding system value
+    select * from jsonb_populate_recordset(null::public.nodes, snapshot -> 'nodes');
+  perform set_config('edrive.restoring', '', true);
+  insert into public.parts
+    select * from jsonb_populate_recordset(null::public.parts, snapshot -> 'parts');
+
+  -- Số thứ tự tiếp theo phải lớn hơn mọi số đã dùng.
+  perform setval('public.nodes_id_seq', (select coalesce(max(id), 0) + 1 from public.nodes), false);
+
+  update public.settings set vault = snapshot -> 'vault', backups = snapshot -> 'backups',
+    channel_id = (snapshot ->> 'channel_id')::bigint where id = 1;
+  if not found then raise exception 'chưa có cài đặt API_ID và API_HASH'; end if;
+end $$;
+grant usage, update on sequence public.nodes_id_seq to authenticated;
+
 do $$
 declare
   f regprocedure;
@@ -246,7 +301,8 @@ begin
     'public.create_folder(bigint, text)', 'public.add_file(bigint, text, bigint, bigint, jsonb, boolean)',
     'public.move_node(bigint, bigint, text)', 'public.trash_node(bigint)', 'public.restore_node(bigint)',
     'public.set_thumb(bigint, bigint)', 'public.expired_nodes(integer)', 'public.forget_node(bigint)',
-    'public.save_settings(integer, text)', 'public.save_channel(bigint)', 'public.save_vault(jsonb, jsonb)'
+    'public.save_settings(integer, text)', 'public.save_channel(bigint)', 'public.save_vault(jsonb, jsonb)',
+    'public.export_catalog()', 'public.add_backup(jsonb)', 'public.drop_backups(bigint[])', 'public.restore_catalog(jsonb)'
   ]::regprocedure[] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

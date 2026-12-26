@@ -1,6 +1,7 @@
 // Nói chuyện với Telegram, ngay trong trình duyệt. Phiên đăng nhập chỉ nằm trên thiết bị này.
 import { InputMedia, TelegramClient } from '@mtcute/web'
 
+const CHANNEL = 'Kho edrive'
 const STORAGE = 'edrive' // tên kho IndexedDB chứa phiên đăng nhập
 const MAX_SILENCE = 10 * 60 * 1000 // Telegram im lặng quá 10 phút thì coi như lỗi
 
@@ -65,7 +66,7 @@ export async function start(
 export async function openChannel(id: number | null, save: (id: number) => Promise<void>): Promise<void> {
   if (id === null) {
     const chat = await tg.createChannel({
-      title: 'Kho edrive',
+      title: CHANNEL,
       description: 'Chứa các đoạn file của edrive. Đừng xoá tin nhắn ở đây.',
     })
     id = chat.id
@@ -80,6 +81,37 @@ export async function openChannel(id: number | null, save: (id: number) => Promi
     }
   }
   channel = id
+}
+
+export function useChannel(id: number): void {
+  channel = id
+}
+
+export interface BackupMessage {
+  id: number
+  name: string
+  date: Date
+}
+
+// Các bản sao lưu của sổ trong một kênh, mới nhất trước.
+export async function* backupsIn(channelId: number): AsyncGenerator<BackupMessage> {
+  for await (const message of tg.iterHistory(channelId)) {
+    const name = message.media?.type === 'document' ? message.media.fileName : null
+    if (name?.startsWith('edrive-backup-')) yield { id: message.id, name, date: message.date }
+  }
+}
+
+// Tài khoản này có kho cũ nào không? Trả về kho có bản sao lưu mới nhất.
+export async function findStore(): Promise<(BackupMessage & { channelId: number }) | null> {
+  let newest: (BackupMessage & { channelId: number }) | null = null
+  for await (const { peer } of tg.iterDialogs()) {
+    if (peer.type !== 'chat' || peer.title !== CHANNEL || !peer.isCreator) continue
+    for await (const backup of backupsIn(peer.id)) {
+      if (!newest || backup.date > newest.date) newest = { ...backup, channelId: peer.id }
+      break
+    }
+  }
+  return newest
 }
 
 export async function logOut(): Promise<void> {
