@@ -18,6 +18,7 @@ export const MoveIcon = line(<path d="M3.500 7.500a2 2 0 0 1 2-2h4l2 2.500h7a2 2
 export const GridIcon = line(<path d="M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6z" />)
 export const ListIcon = line(<path d="M8.500 6.500h11M8.500 12h11M8.500 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01" />)
 export const DriveIcon = line(<path d="M4.500 13.500 7 5.500h10l2.500 8M4.500 13.500v4a1.500 1.500 0 0 0 1.500 1.500h12a1.500 1.500 0 0 0 1.500-1.500v-4zM16 16.250h.01" />)
+export const SelectAllIcon = line(<path d="M6.500 4.500h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM8.500 12l2.500 2.500 4.500-5" />)
 export const CloseIcon = line(<path d="m6 6 12 12M18 6 6 18" />)
 export const RestoreIcon = line(<path d="M4.500 9.500h9a5 5 0 0 1 0 10H9M4.500 9.500 8 6M4.500 9.500 8 13" />)
 

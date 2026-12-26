@@ -6,13 +6,16 @@ import { dropProps, isFileDrag } from './drag'
 import { leave } from './Gate'
 import {
   BackIcon, DownloadIcon, GridIcon, ListIcon, MoveIcon, NewFolderIcon, RenameIcon, RestoreIcon,
-  SearchIcon, TrashIcon, UploadIcon,
+  SearchIcon, SelectAllIcon, TrashIcon, UploadIcon,
 } from './icons'
 import { formatSize, placeItems, sortByName, TRASH_DAYS, type Item } from './item'
 import { Items } from './Items'
+import { isElsewhere } from './keys'
+import { PickArea } from './PickArea'
 import { Preview } from './Preview'
 import { saveItems } from './save'
 import { search } from './search'
+import { ShortcutDialog } from './Shortcuts'
 import { Sidebar } from './Sidebar'
 import { removeMessages } from './telegram'
 import { addUpload, isBusy, showUnfinished } from './transfers'
@@ -21,7 +24,7 @@ import { listUnfinished, type Unfinished } from './unfinished'
 
 type Sort = 'name' | 'date' | 'size'
 type Place = number | 'trash'
-type Open = { kind: 'new-folder' } | { kind: 'rename'; item: Item } | { kind: 'move'; items: Item[] } | { kind: 'orphans' } | { kind: 'leave' } | null
+type Open = { kind: 'new-folder' } | { kind: 'rename'; item: Item } | { kind: 'move'; items: Item[] } | { kind: 'orphans' } | { kind: 'leave' } | { kind: 'shortcuts' } | null
 
 const compare: Record<Sort, (a: Item, b: Item) => number> = {
   name: sortByName,
@@ -144,6 +147,8 @@ export function App() {
   const picked = (shown ?? []).filter((i) => selected.has(i.id))
   const pickedSize = picked.reduce((sum, i) => sum + i.size, 0)
   const files = (shown ?? []).filter((i) => i.kind === 'file')
+  const allPicked = picked.length > 0 && picked.length === shown?.length
+  const selectAll = () => setSelected(new Set(shown?.map((i) => i.id)))
 
   // --- Các việc làm được ---
 
@@ -203,6 +208,18 @@ export function App() {
 
   // --- Phím tắt ---
 
+  // Phím một chữ cái làm đúng việc của nút tương ứng. Nút đang ẩn thì phím không làm gì.
+  const letters: Record<string, () => void> = {
+    '?': () => setOpen({ kind: 'shortcuts' }),
+    '/': () => searchBox.current?.select(),
+    u: () => { if (canUpload) filePicker.current?.click() },
+    n: () => { if (canUpload) setOpen({ kind: 'new-folder' }) },
+    v: () => { if (!searching) setLayout(layout === 'grid' ? 'list' : 'grid') },
+    d: () => { if (!inTrash && picked.length > 0 && picked.every((i) => i.kind === 'file')) saveItems(picked).catch(fail) },
+    m: () => { if (!inTrash && picked.length > 0) setOpen({ kind: 'move', items: picked }) },
+    r: () => { if (inTrash && picked.length > 0) restore(picked.map((i) => i.id)).catch(fail) },
+  }
+
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
@@ -211,7 +228,26 @@ export function App() {
         searchBox.current?.select()
         return
       }
-      if (event.target instanceof HTMLInputElement) return
+      if (isElsewhere(event)) return
+      if (event.ctrlKey || event.metaKey) {
+        const key = event.key.toLowerCase()
+        if (key === 'a') {
+          event.preventDefault()
+          selectAll()
+        }
+        if (key === 'z' && message?.undo) {
+          event.preventDefault()
+          setMessage(null) // bấm hai lần liền cũng chỉ hoàn tác một lần
+          message.undo()
+        }
+        return
+      }
+      if (event.altKey || event.repeat) return
+      const run = event.key === '?' || event.key === '/' || !event.shiftKey ? letters[event.key.toLowerCase()] : undefined
+      if (run) {
+        event.preventDefault() // không thì chữ vừa bấm rơi vào ô nhập của hộp thoại sắp mở
+        return run()
+      }
       if (event.key === 'Escape') setSelected(new Set())
       if (inTrash || picked.length === 0) return
       if (event.key === 'Delete') trash(picked.map((i) => i.id)).catch(fail)
@@ -255,6 +291,7 @@ export function App() {
         current={searching ? -1 : place}
         openIds={trail.map((t) => t.id)}
         onMove={dropTo}
+        onShortcuts={() => setOpen({ kind: 'shortcuts' })}
         onLogout={() => setOpen({ kind: 'leave' })}
       />
 
@@ -266,25 +303,36 @@ export function App() {
           <div className="tools">
             {inTrash && <button className="plain" onClick={() => setOpen({ kind: 'orphans' })}>Dọn đoạn rác</button>}
             {picked.length > 0 && inTrash && (
-              <button className="tool" title="Khôi phục" aria-label="Khôi phục" onClick={() => restore(picked.map((i) => i.id)).catch(fail)}><RestoreIcon /></button>
+              <button className="tool" title="Khôi phục (R)" aria-label="Khôi phục" onClick={() => restore(picked.map((i) => i.id)).catch(fail)}><RestoreIcon /></button>
             )}
             {picked.length > 0 && !inTrash && (
               <>
                 {picked.every((i) => i.kind === 'file') && (
-                  <button className="tool" title="Tải về" aria-label="Tải về" onClick={() => saveItems(picked).catch(fail)}><DownloadIcon /></button>
+                  <button className="tool" title="Tải về (D)" aria-label="Tải về" onClick={() => saveItems(picked).catch(fail)}><DownloadIcon /></button>
                 )}
                 {picked.length === 1 && (
                   <button className="tool" title="Đổi tên (F2)" aria-label="Đổi tên" onClick={() => setOpen({ kind: 'rename', item: picked[0]! })}><RenameIcon /></button>
                 )}
-                <button className="tool" title="Chuyển tới thư mục khác" aria-label="Chuyển tới thư mục khác" onClick={() => setOpen({ kind: 'move', items: picked })}><MoveIcon /></button>
+                <button className="tool" title="Chuyển tới thư mục khác (M)" aria-label="Chuyển tới thư mục khác" onClick={() => setOpen({ kind: 'move', items: picked })}><MoveIcon /></button>
                 <button className="tool" title="Bỏ vào thùng rác (Delete)" aria-label="Bỏ vào thùng rác" onClick={() => trash(picked.map((i) => i.id)).catch(fail)}><TrashIcon /></button>
                 <span className="divider" />
               </>
             )}
+            {shown && shown.length > 0 && (
+              <button
+                className="plain select-all"
+                title={allPicked ? 'Bỏ chọn tất cả (Esc)' : 'Chọn tất cả (Ctrl+A)'}
+                aria-label={allPicked ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                onClick={() => (allPicked ? setSelected(new Set()) : selectAll())}
+              >
+                <SelectAllIcon />
+                <span>{allPicked ? 'Bỏ chọn' : 'Chọn tất cả'}</span>
+              </button>
+            )}
             {canUpload && (
               <>
-                <button className="tool" title="Thư mục mới" aria-label="Thư mục mới" onClick={() => setOpen({ kind: 'new-folder' })}><NewFolderIcon /></button>
-                <button className="tool" title="Gửi file lên" aria-label="Gửi file lên" onClick={() => filePicker.current?.click()}><UploadIcon /></button>
+                <button className="tool" title="Thư mục mới (N)" aria-label="Thư mục mới" onClick={() => setOpen({ kind: 'new-folder' })}><NewFolderIcon /></button>
+                <button className="tool" title="Gửi file lên (U)" aria-label="Gửi file lên" onClick={() => filePicker.current?.click()}><UploadIcon /></button>
                 <input
                   ref={filePicker}
                   type="file"
@@ -300,7 +348,7 @@ export function App() {
             {!searching && (
               <button
                 className="tool"
-                title={layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới'}
+                title={layout === 'grid' ? 'Xem dạng danh sách (V)' : 'Xem dạng lưới (V)'}
                 aria-label={layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới'}
                 onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
               >
@@ -316,7 +364,7 @@ export function App() {
             )}
           </div>
 
-          <label className="search">
+          <label className="search" title="Tìm trong kho (/)">
             <SearchIcon />
             <input
               ref={searchBox}
@@ -350,7 +398,7 @@ export function App() {
           </nav>
         )}
 
-        <div className="content" onClick={(e) => { if (!(e.target as Element).closest('.item')) setSelected(new Set()) }}>
+        <PickArea selected={selected} onSelect={setSelected}>
           {shown && shown.length > 0 && (
             <Items
               items={shown}
@@ -376,7 +424,7 @@ export function App() {
               )}
             </div>
           )}
-        </div>
+        </PickArea>
 
         <footer className="status">
           {shown === null
@@ -395,7 +443,7 @@ export function App() {
         {message && (
           <p>
             {message.text}
-            {message.undo && <button className="plain" onClick={message.undo}>Hoàn tác</button>}
+            {message.undo && <button className="plain" title="Hoàn tác (Ctrl+Z)" onClick={message.undo}>Hoàn tác</button>}
           </p>
         )}
       </div>
@@ -442,6 +490,7 @@ export function App() {
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === 'shortcuts' && <ShortcutDialog onClose={() => setOpen(null)} />}
       {open?.kind === 'leave' && (
         <Modal title="Đăng xuất khỏi thiết bị này?" action="Đăng xuất" onSubmit={leave} onClose={() => setOpen(null)}>
           <p>

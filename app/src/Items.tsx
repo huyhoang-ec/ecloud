@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import { dropProps, startDrag } from './drag'
 import { FileArt, FolderArt } from './icons'
 import { daysLeft, extension, formatDate, formatSize, type Item, type PlacedItem } from './item'
+import { isElsewhere, nextIndex } from './keys'
 import { thumbUrl } from './thumbs'
 
 interface Props {
@@ -51,15 +52,36 @@ function caption(item: Item | PlacedItem, showPath: boolean): string {
 }
 
 export function Items({ items, showPath, layout, selected, onSelect, onOpen, onMove }: Props) {
+  const last = useRef(0) // mục vừa bấm gần nhất, là đầu của dãy khi giữ Shift
+  const list = useRef<HTMLUListElement>(null)
+
+  function toggle(item: Item) {
+    last.current = item.id
+    onSelect(selected.symmetricDifference(new Set([item.id])))
+  }
+
+  // Các mục từ mục vừa bấm gần nhất đến mục này. Mục đó không còn được chọn thì tính từ mục được chọn đầu tiên.
+  function rangeTo(item: Item): Set<number> | null {
+    const from = selected.has(last.current) ? items.findIndex((i) => i.id === last.current) : items.findIndex((i) => selected.has(i.id))
+    if (from < 0) return null
+    return between(from, items.indexOf(item))
+  }
+
+  const between = (a: number, b: number) => new Set(items.slice(Math.min(a, b), Math.max(a, b) + 1).map((i) => i.id))
+
+  function tick(shift: boolean, item: Item) {
+    const range = shift && rangeTo(item)
+    if (range) onSelect(selected.union(range))
+    else toggle(item)
+  }
+
   function click(event: MouseEvent, item: Item) {
     // Màn hình cảm ứng: chạm là mở. Dùng chuột: bấm để chọn, bấm đúp để mở.
     if (matchMedia('(pointer: coarse)').matches) return onOpen(item)
-    if (event.shiftKey && selected.size > 0) {
-      const from = items.findIndex((i) => selected.has(i.id))
-      const to = items.indexOf(item)
-      return onSelect(new Set(items.slice(Math.min(from, to), Math.max(from, to) + 1).map((i) => i.id)))
-    }
-    if (event.ctrlKey || event.metaKey) return onSelect(selected.symmetricDifference(new Set([item.id])))
+    const range = event.shiftKey && rangeTo(item)
+    if (range) return onSelect(range)
+    if (event.ctrlKey || event.metaKey) return toggle(item)
+    last.current = item.id
     onSelect(new Set([item.id]))
   }
 
@@ -69,10 +91,32 @@ export function Items({ items, showPath, layout, selected, onSelect, onOpen, onM
     onOpen(item)
   }
 
+  // Phím mũi tên, Home, End: đi từ mục đang đứng. Giữ Shift thì chọn cả dãy từ mục bấm gần nhất.
+  useEffect(() => {
+    const press = (event: globalThis.KeyboardEvent) => {
+      if (isElsewhere(event) || event.ctrlKey || event.metaKey || event.altKey) return
+      const rows = [...list.current!.children] as HTMLElement[]
+      const indexOf = (id: number) => items.findIndex((i) => i.id === id)
+      let from = rows.findIndex((row) => row.contains(document.activeElement))
+      if (from < 0) from = indexOf(last.current)
+      if (from < 0) from = items.findIndex((i) => selected.has(i.id))
+      const columns = rows.filter((row) => row.offsetTop === rows[0]!.offsetTop).length
+      const to = nextIndex(event.key, from, items.length, columns)
+      if (to === null) return
+      event.preventDefault()
+      if (!event.shiftKey) last.current = items[to]!.id
+      else if (!selected.has(last.current)) last.current = items[Math.max(from, 0)]!.id
+      onSelect(between(indexOf(last.current), to))
+      rows[to]!.querySelector<HTMLElement>('.item')!.focus() // tự cuộn tới mục đó, và Enter sẽ mở nó
+    }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  })
+
   return (
-    <ul className={layout}>
+    <ul ref={list} className={selected.size > 0 ? `${layout} picking` : layout}>
       {items.map((item) => (
-        <li key={item.id}>
+        <li key={item.id} data-id={item.id}>
           <button
             className="item"
             title={item.name}
@@ -88,6 +132,13 @@ export function Items({ items, showPath, layout, selected, onSelect, onOpen, onM
             <span className="name">{item.name}</span>
             <span className="caption">{caption(item, showPath)}</span>
           </button>
+          <input
+            type="checkbox"
+            className="tick"
+            aria-label={`Chọn ${item.name}`}
+            checked={selected.has(item.id)}
+            onChange={(e) => tick((e.nativeEvent as globalThis.MouseEvent).shiftKey, item)}
+          />
         </li>
       ))}
     </ul>

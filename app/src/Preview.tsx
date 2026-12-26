@@ -29,10 +29,21 @@ export function Preview({ files, item, onChange, onClose, onSave, onThumb }: Pro
       aria-label={item.name}
       onClose={onClose}
       onKeyDown={(e) => {
-        if (e.target instanceof HTMLVideoElement) return // đang ở trong video thì mũi tên là để tua
+        if (e.ctrlKey || e.metaKey || e.altKey) return
+        if (e.key.toLowerCase() === 'd' && !e.shiftKey && !e.repeat) onSave(item)
+        if (e.target instanceof HTMLVideoElement) return // đang ở trong video thì mũi tên là để tua, phím cách đã có sẵn
+        const video = e.currentTarget.querySelector('video')
+        if (e.key === ' ' && video) {
+          e.preventDefault()
+          if (e.repeat) return
+          if (video.paused) video.play().catch(() => {})
+          else video.pause()
+        }
         if (e.key === 'ArrowLeft' && previous) onChange(previous)
         if (e.key === 'ArrowRight' && next) onChange(next)
       }}
+      // Firefox bấm nút đang đứng (thường là nút Đóng) khi nhả phím cách, nên chặn cả lúc nhả.
+      onKeyUp={(e) => { if (e.key === ' ' && !(e.target instanceof HTMLVideoElement) && e.currentTarget.querySelector('video')) e.preventDefault() }}
     >
       <header>
         <button className="tool" aria-label="Đóng" onClick={() => dialog.current?.close()}><CloseIcon /></button>
@@ -40,7 +51,7 @@ export function Preview({ files, item, onChange, onClose, onSave, onThumb }: Pro
           <strong>{item.name}</strong>
           <span>{formatDate(item.createdAt)} · {formatSize(item.size)}{!item.encrypted && ' · chưa mã hoá'}</span>
         </p>
-        <button className="tool" aria-label="Tải về" title="Tải về" onClick={() => onSave(item)}><DownloadIcon /></button>
+        <button className="tool" aria-label="Tải về" title="Tải về (D)" onClick={() => onSave(item)}><DownloadIcon /></button>
       </header>
       <div className="stage">
         <button className="tool" aria-label="File trước" disabled={!previous} onClick={() => previous && onChange(previous)}><BackIcon /></button>

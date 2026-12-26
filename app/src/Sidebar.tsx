@@ -19,10 +19,11 @@ interface Props {
   current: number | 'trash'
   openIds: number[] // các thư mục chứa thư mục đang xem, luôn mở sẵn
   onMove: (ids: number[], folderId: number) => void
+  onShortcuts: () => void
   onLogout: () => void
 }
 
-export function Sidebar({ folders, current, openIds, onMove, onLogout }: Props) {
+export function Sidebar({ folders, current, openIds, onMove, onShortcuts, onLogout }: Props) {
   const [toggled, setToggled] = useState<Record<number, boolean>>({})
 
   const branch = (parentId: number, depth: number) =>
@@ -75,6 +76,7 @@ export function Sidebar({ folders, current, openIds, onMove, onLogout }: Props) 
       <h2>Thư mục</h2>
       <ul className="tree">{branch(0, 0)}</ul>
       <BackupStatus />
+      <button className="plain keys" title="Phím tắt (?)" onClick={onShortcuts}>Phím tắt</button>
       <button className="plain logout" onClick={onLogout}>Đăng xuất</button>
     </nav>
   )
