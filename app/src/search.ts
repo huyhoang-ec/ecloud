@@ -1,5 +1,5 @@
 // Tìm kiếm không cần gõ dấu, và xếp kết quả sát nhất lên đầu.
-import type { PlacedItem } from './item'
+import { sortByName, type PlacedItem } from './item'
 
 // 'Đà Lạt' thành 'da lat'
 export function fold(text: string): string {
@@ -34,7 +34,7 @@ export function search(items: PlacedItem[], text: string, limit = 100): PlacedIt
       const accent = item.name.toLowerCase().includes(typed) ? 0 : 0.5
       return score === null ? [] : [{ item, score: score + accent }]
     })
-    .sort((a, b) => a.score - b.score || a.item.name.localeCompare(b.item.name, 'vi', { numeric: true }))
+    .sort((a, b) => a.score - b.score || sortByName(a.item, b.item))
     .slice(0, limit)
     .map((found) => found.item)
 }

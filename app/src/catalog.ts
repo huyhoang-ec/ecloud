@@ -152,15 +152,26 @@ export const trashItem = (id: number) => change('trash_node', { node: id })
 export const restoreItem = (id: number) => change('restore_node', { node: id })
 export const setThumb = (id: number, messageId: number) => change('set_thumb', { node: id, message: messageId })
 
-export async function loadParts(id: number): Promise<Part[]> {
-  const parts: Part[] = []
-  for (;;) {
+// Các đoạn của một hoặc nhiều file, hỏi sổ một lượt. Mỗi lượt nên dưới 100 file.
+export async function loadParts(files: Item[]): Promise<Map<number, Part[]>> {
+  const found = new Map<number, Part[]>(files.map((f) => [f.id, []]))
+  let missing = files.reduce((sum, f) => sum + f.size, 0) // đủ dung lượng rồi thì khỏi hỏi thêm lượt nữa
+  for (let from = 0; missing > 0; ) {
     const rows = unwrap(
-      await supabase.from('parts').select('*').eq('node_id', id).gt('part_no', parts.length).order('part_no').limit(1000),
+      await supabase.from('parts').select('*').in('node_id', [...found.keys()])
+        .order('node_id').order('part_no').range(from, from + 999),
     )
-    if (rows.length === 0) return parts
-    parts.push(...rows.map((r) => ({ no: r.part_no, messageId: r.message_id, size: r.size, hash: r.hash })))
+    if (rows.length === 0) break
+    from += rows.length
+    for (const r of rows) {
+      found.get(r.node_id)!.push({ no: r.part_no, messageId: r.message_id, size: r.size, hash: r.hash })
+      missing -= r.size
+    }
   }
+  for (const f of files) {
+    if (found.get(f.id)!.reduce((sum, p) => sum + p.size, 0) !== f.size) throw new Error(`Sổ thiếu thông tin các đoạn của "${f.name}"`)
+  }
+  return found
 }
 
 // File nào đang dùng tin nhắn này? Để biết chắc một lần ghi sổ đã thành công hay chưa.

@@ -302,9 +302,9 @@ export async function download(
   onProgress?: (received: number) => void,
   signal?: AbortSignal,
   cursor: Cursor = { parts: 0, bytes: 0 },
+  known?: Part[], // gói zip đã hỏi sổ trước cho cả nhóm file
 ): Promise<void> {
-  const parts = await loadParts(item.id)
-  if (parts.reduce((sum, p) => sum + p.size, 0) !== item.size) throw new Error('Sổ thiếu thông tin các đoạn của file')
+  const parts = known ?? (await loadParts([item])).get(item.id)!
   for (const part of parts.slice(cursor.parts)) {
     await retry(`Tải đoạn ${part.no}`, signal, async () => {
       const hash = sha256.create()

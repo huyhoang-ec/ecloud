@@ -1,5 +1,6 @@
 // Gom nhiều file và thư mục thành một file .zip trong lúc tải, không cần giữ cả gói trong bộ nhớ.
 // Chỉ đóng gói chứ không nén: ảnh và video đã nén sẵn, nén nữa không nhỏ hơn.
+import { loadParts, type Part } from './catalog'
 import { download, type Cursor, type Sink } from './files'
 import { numbered, type Item } from './item'
 
@@ -145,8 +146,11 @@ export interface Zip {
   kept(): number
 }
 
+const GROUP = 100 // hỏi sổ một lượt cho ngần này file
+
 export function zipInto(entries: Entry[], out: Sink): Zip {
   const index: Uint8Array[] = []
+  let known = new Map<number, Part[]>()
   let position = 0 // đã ghi chắc chắn tới đâu trong gói
   let next = 0
   let current: { at: number; data: number; crc: number; cursor: Cursor } | undefined
@@ -174,6 +178,9 @@ export function zipInto(entries: Entry[], out: Sink): Zip {
         }
         const file = current
         if (item.kind === 'file') {
+          if (!known.has(item.id)) {
+            known = await loadParts(entries.slice(next).map((e) => e.item).filter((i) => i.kind === 'file').slice(0, GROUP))
+          }
           let crc = file.crc
           const sink: Sink = {
             begin(start) {
@@ -191,7 +198,7 @@ export function zipInto(entries: Entry[], out: Sink): Zip {
             async close() {},
             async abort() {},
           }
-          await download(item, sink, (received) => onProgress(done + received, files), signal, file.cursor).catch((error: Error) => {
+          await download(item, sink, (received) => onProgress(done + received, files), signal, file.cursor, known.get(item.id)).catch((error: Error) => {
             throw signal.aborted ? error : new Error(`${item.name}: ${error.message}`)
           })
         }

@@ -22,7 +22,7 @@ const open = new Map<string, Video>()
 async function openParts(item: Item, signal: AbortSignal): Promise<Video> {
   const windows = new Map<string, Promise<Uint8Array>>()
   let start = 0
-  const parts = (await loadParts(item.id)).map((part) => {
+  const parts = (await loadParts([item])).get(item.id)!.map((part) => {
     const from = start
     start += part.size
     const readRange = rangeReader(part.messageId, signal)
@@ -66,7 +66,6 @@ async function openParts(item: Item, signal: AbortSignal): Promise<Video> {
       },
     }
   })
-  if (start !== item.size) throw new Error('Sổ thiếu thông tin các đoạn của file')
   return {
     type: videoType(item) ?? audioType(item)!,
     size: item.size,

@@ -217,13 +217,18 @@ export function App() {
     send(file, folders.some((f) => f.id === upload.parentId) ? upload.parentId : 0)
   }
 
-  // Làm lần lượt từng mục. Lỗi ở mục nào thì dừng ở đó.
+  // Làm vài mục cùng lúc. Có mục bị lỗi thì không bắt đầu thêm mục nào nữa.
   async function each(ids: number[], job: (id: number) => Promise<Item>) {
-    try {
-      for (const id of ids) put(await job(id))
-    } finally {
-      setSelected(new Set())
+    const waiting = [...ids]
+    const errors: unknown[] = []
+    const worker = async () => {
+      while (waiting.length > 0 && errors.length === 0) {
+        await job(waiting.shift()!).then(put, (error) => errors.push(error))
+      }
     }
+    await Promise.all(Array.from({ length: 6 }, worker))
+    setSelected(new Set())
+    if (errors.length > 0) throw errors[0]
   }
 
   const count = (ids: number[]) => (ids.length === 1 ? '1 mục' : `${ids.length} mục`)

@@ -1,4 +1,5 @@
-// Hàng đợi gửi và tải: mỗi chiều làm lần lượt từng file, có phần trăm, tạm dừng và chạy tiếp.
+// Hàng đợi gửi và tải, có phần trăm, tạm dừng và chạy tiếp.
+// Mỗi chiều làm lần lượt từng file, riêng file nhỏ thì gửi vài file cùng lúc.
 import { useSyncExternalStore } from 'react'
 import { requestBackup } from './backup'
 import { download, upload, type Cursor, type Sink } from './files'
@@ -69,17 +70,29 @@ async function giveUp(key: number): Promise<void> {
   await job?.discard().catch(() => {}) // dọn chưa được thì file vẫn nằm trong danh sách gửi dở
 }
 
-async function pump(direction: 'up' | 'down'): Promise<void> {
-  if (list.some((t) => t.direction === direction && t.state === 'running')) return
-  const next = list.find((t) => t.direction === direction && t.state === 'waiting')
-  if (!next) {
-    // Gửi xong cả đợt thì sao lưu sổ.
-    if (direction === 'up' && uploaded) {
-      uploaded = false
-      void requestBackup()
+const SMALL = 10_000_000
+const TOGETHER = 3 // gửi dồn dập hơn thì dễ bị Telegram bắt chờ
+
+// Bắt đầu các file kế tiếp, đến khi đủ số được chạy cùng lúc.
+function pump(direction: 'up' | 'down'): void {
+  for (;;) {
+    const running = list.filter((t) => t.direction === direction && t.state === 'running')
+    const next = list.find((t) => t.direction === direction && t.state === 'waiting')
+    if (!next) {
+      // Gửi xong cả đợt thì sao lưu sổ.
+      if (direction === 'up' && running.length === 0 && uploaded) {
+        uploaded = false
+        void requestBackup()
+      }
+      return
     }
-    return
+    const together = direction === 'up' && running.length < TOGETHER && [...running, next].every((t) => t.size <= SMALL)
+    if (running.length > 0 && !together) return
+    void run(next)
   }
+}
+
+async function run(next: Transfer): Promise<void> {
   const controller = new AbortController()
   controllers.set(next.key, controller)
   change(next.key, { state: 'running' })
@@ -101,14 +114,14 @@ async function pump(direction: 'up' | 'down'): Promise<void> {
   change(next.key, { left: undefined })
   pausing.delete(next.key)
   controllers.delete(next.key)
-  void pump(direction)
+  pump(next.direction)
 }
 
 function add(direction: 'up' | 'down', name: string, size: number, job: Job, more: Partial<Transfer> = {}): void {
   const key = ++lastKey
   jobs.set(key, job)
   set([...list, { key, direction, name, size, done: 0, state: 'waiting', ...more }])
-  void pump(direction)
+  pump(direction)
 }
 
 export function addUpload(file: File, parentId: number, onSaved: (item: Item) => void): void {
@@ -180,7 +193,7 @@ export function loseHandle(key: number, error: string): void {
 
 export function resume(key: number): void {
   change(key, { state: 'waiting', error: undefined, resume: undefined })
-  void pump(list.find((t) => t.key === key)!.direction)
+  pump(list.find((t) => t.key === key)!.direction)
 }
 
 // Dừng các file đang chờ trước, để không file nào kịp chen vào chạy.
