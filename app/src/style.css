@@ -73,6 +73,8 @@ input:not([type='radio']), select { background: var(--bg); border: 1px solid var
 .login .primary { padding: 10px 16px; }
 .login .error { text-align: center; max-width: 420px; }
 
+.login .code { display: block; margin: 12px 0; padding: 12px; border: 1px solid var(--line, #8884); border-radius: 8px; color: var(--text, inherit); font: 600 16px/1.7 ui-monospace, Consolas, monospace; user-select: all; }
+
 /* Khung chính */
 .app { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100vh; }
 .sidebar { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; overflow-y: auto; }

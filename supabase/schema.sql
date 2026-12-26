@@ -38,8 +38,8 @@ create table if not exists public.parts (
   node_id    bigint not null references public.nodes (id) on delete cascade,
   part_no    integer not null,
   message_id bigint not null,
-  size       bigint not null,
-  hash       text not null,
+  size       bigint not null, -- dung lượng gốc, trước khi mã hoá
+  hash       text not null, -- SHA-256 của đúng những gì nằm trên Telegram
   primary key (node_id, part_no)
 );
 
@@ -49,6 +49,10 @@ create table if not exists public.settings (
   api_hash   text not null,
   channel_id bigint -- kênh Telegram chứa file
 );
+
+-- Thêm sau, cho phần mã hoá.
+alter table public.nodes add column if not exists encrypted boolean not null default false;
+alter table public.settings add column if not exists vault jsonb; -- chìa chính đã bọc bằng mật khẩu mã hoá
 
 -- ===== Khoá: chỉ chủ kho đọc và ghi được =====
 
@@ -118,7 +122,9 @@ language sql security invoker set search_path = '' as $$
 $$;
 
 -- Ghi file và các đoạn cùng lúc: hoặc ghi đủ tất cả, hoặc không ghi gì.
-create or replace function public.add_file(parent bigint, name text, size bigint, thumb bigint, parts jsonb)
+drop function if exists public.add_file(bigint, text, bigint, bigint, jsonb); -- bản cũ, chưa có mã hoá
+create or replace function public.add_file(
+  parent bigint, name text, size bigint, thumb bigint, parts jsonb, encrypted boolean)
 returns public.nodes
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -127,8 +133,8 @@ begin
   if size <= 0 or size is distinct from (select sum((p ->> 'size')::bigint) from jsonb_array_elements(parts) p) then
     raise exception 'dung lượng các đoạn không khớp với file';
   end if;
-  insert into public.nodes (parent_id, name, kind, size, thumb_message_id)
-    values (parent, name, 'file', size, thumb) returning * into node;
+  insert into public.nodes (parent_id, name, kind, size, thumb_message_id, encrypted)
+    values (parent, name, 'file', size, thumb, encrypted) returning * into node;
   insert into public.parts (node_id, part_no, message_id, size, hash)
     select node.id, (p ->> 'no')::integer, (p ->> 'messageId')::bigint, (p ->> 'size')::bigint, p ->> 'hash'
     from jsonb_array_elements(parts) p;
@@ -216,6 +222,17 @@ language sql security invoker set search_path = '' as $$
   on conflict (id) do update set api_id = excluded.api_id, api_hash = excluded.api_hash
 $$;
 
+-- Chỉ thay két khi két hiện tại đúng là két cũ. Ghi đè nhầm két là mất chìa của mọi file.
+create or replace function public.save_vault(new_vault jsonb, old_vault jsonb) returns void
+language plpgsql security invoker set search_path = '' as $$
+begin
+  update public.settings set vault = new_vault
+    where id = 1 and (vault is not distinct from nullif(old_vault, 'null'::jsonb) or vault = new_vault);
+  if not found then
+    raise exception 'két vừa được đổi ở thiết bị khác, hãy tải lại trang';
+  end if;
+end $$;
+
 create or replace function public.save_channel(new_channel_id bigint) returns void
 language sql security invoker set search_path = '' as $$
   update public.settings set channel_id = new_channel_id where id = 1
@@ -226,12 +243,14 @@ declare
   f regprocedure;
 begin
   foreach f in array array[
-    'public.create_folder(bigint, text)', 'public.add_file(bigint, text, bigint, bigint, jsonb)',
+    'public.create_folder(bigint, text)', 'public.add_file(bigint, text, bigint, bigint, jsonb, boolean)',
     'public.move_node(bigint, bigint, text)', 'public.trash_node(bigint)', 'public.restore_node(bigint)',
     'public.set_thumb(bigint, bigint)', 'public.expired_nodes(integer)', 'public.forget_node(bigint)',
-    'public.save_settings(integer, text)', 'public.save_channel(bigint)'
+    'public.save_settings(integer, text)', 'public.save_channel(bigint)', 'public.save_vault(jsonb, jsonb)'
   ]::regprocedure[] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
 end $$;
+
+notify pgrst, 'reload schema'; -- để trang web thấy ngay các thay đổi ở trên

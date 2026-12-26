@@ -420,7 +420,7 @@ export function App() {
       {open?.kind === 'leave' && (
         <Modal title="Đăng xuất khỏi thiết bị này?" action="Đăng xuất" onSubmit={leave} onClose={() => setOpen(null)}>
           <p>
-            Lần sau bạn phải đăng nhập lại cả kho lẫn Telegram. File trong kho không bị ảnh hưởng.
+            Lần sau bạn phải đăng nhập lại cả kho lẫn Telegram, và nhập lại mật khẩu mã hoá. File trong kho không bị ảnh hưởng.
             {isBusy() && ' Các file đang gửi hoặc tải sẽ bị dừng.'}
           </p>
         </Modal>

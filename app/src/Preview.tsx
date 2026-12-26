@@ -36,7 +36,7 @@ export function Preview({ files, item, onChange, onClose, onSave, onThumb }: Pro
         <button className="tool" aria-label="Đóng" onClick={() => dialog.current?.close()}><CloseIcon /></button>
         <p>
           <strong>{item.name}</strong>
-          <span>{formatDate(item.createdAt)} · {formatSize(item.size)}</span>
+          <span>{formatDate(item.createdAt)} · {formatSize(item.size)}{!item.encrypted && ' · chưa mã hoá'}</span>
         </p>
         <button className="tool" aria-label="Tải về" title="Tải về" onClick={() => onSave(item)}><DownloadIcon /></button>
       </header>

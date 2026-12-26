@@ -7,6 +7,7 @@ export interface Item {
   size: number
   thumb: number | null // số tin nhắn chứa ảnh thu nhỏ
   createdAt: number
+  encrypted: boolean // file gửi trước khi có mã hoá thì là false
   deletedAt: number | null // có giá trị là đang trong thùng rác
 }
 

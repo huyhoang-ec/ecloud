@@ -1,6 +1,7 @@
 // Sổ của kho, nằm trên Supabase. Mọi quy tắc và khoá nằm trong supabase/schema.sql.
 import { createClient } from '@supabase/supabase-js'
 import { sentence, type Item } from './item'
+import type { Vault } from './vault'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_KEY as string | undefined
@@ -57,11 +58,14 @@ export interface Settings {
   apiId: number
   apiHash: string
   channelId: number | null
+  vault: Vault | null // chìa chính đã bọc bằng mật khẩu mã hoá
 }
 
 export async function loadSettings(): Promise<Settings | null> {
   const [row] = unwrap(await supabase.from('settings').select('*'))
-  return row ? { apiId: row.api_id, apiHash: row.api_hash, channelId: row.channel_id } : null
+  if (!row) return null
+  if (row.vault === undefined) throw new Error('Supabase chưa có phần mã hoá: hãy chạy lại file supabase/schema.sql')
+  return { apiId: row.api_id, apiHash: row.api_hash, channelId: row.channel_id, vault: row.vault }
 }
 
 export async function saveSettings(apiId: number, apiHash: string): Promise<void> {
@@ -70,6 +74,11 @@ export async function saveSettings(apiId: number, apiHash: string): Promise<void
 
 export async function saveChannel(channelId: number): Promise<void> {
   unwrap(await supabase.rpc('save_channel', { new_channel_id: channelId }))
+}
+
+// Chỉ ghi khi két trên Supabase vẫn là két cũ, để hai thiết bị không ghi đè chìa của nhau.
+export async function saveVault(vault: Vault, old: Vault | null): Promise<void> {
+  unwrap(await supabase.rpc('save_vault', { new_vault: vault, old_vault: old }))
 }
 
 // --- File và thư mục ---
@@ -88,6 +97,7 @@ interface Row {
   kind: 'folder' | 'file'
   size: number
   thumb_message_id: number | null
+  encrypted: boolean
   created_at: string
   deleted_at: string | null
 }
@@ -99,6 +109,7 @@ const toItem = (row: Row): Item => ({
   kind: row.kind,
   size: row.size,
   thumb: row.thumb_message_id,
+  encrypted: row.encrypted,
   createdAt: Date.parse(row.created_at),
   deletedAt: row.deleted_at === null ? null : Date.parse(row.deleted_at),
 })
@@ -124,7 +135,7 @@ export const createFolder = (parentId: number, name: string) =>
   change('create_folder', { parent: parent(parentId), name: clean(name) })
 
 export const addFile = (parentId: number, name: string, size: number, thumb: number | null, parts: Part[]) =>
-  change('add_file', { parent: parent(parentId), name: clean(name), size, thumb, parts })
+  change('add_file', { parent: parent(parentId), name: clean(name), size, thumb, parts, encrypted: true })
 
 export const moveItem = (id: number, parentId: number, name: string) =>
   change('move_node', { node: id, parent: parent(parentId), name: clean(name) })

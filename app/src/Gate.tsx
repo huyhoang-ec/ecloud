@@ -1,7 +1,10 @@
-// Cửa vào kho: đăng nhập web, nhập API_ID lần đầu, đăng nhập Telegram, rồi mở kho.
+// Cửa vào kho: đăng nhập web, nhập API_ID lần đầu, đăng nhập Telegram, mở khoá mã hoá, rồi mở kho.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import * as catalog from './catalog'
+import { useMaster } from './crypto'
 import * as telegram from './telegram'
+import { clearThumbs } from './thumbs'
+import * as vault from './vault'
 
 interface Field {
   name: string
@@ -15,6 +18,7 @@ interface Form {
   note?: ReactNode
   fields: Field[]
   action: string
+  other?: string // nút phụ, bấm thì trả về { other: 'yes' }
   error: string
 }
 
@@ -65,6 +69,95 @@ const TELEGRAM: Record<telegram.Question, Omit<Form, 'error'>> = {
   },
 }
 
+const MIN_PASSWORD = 12
+
+const NEW_PASSWORD = {
+  title: 'Đặt mật khẩu mã hoá',
+  note: `Dùng để khoá nội dung file. Ít nhất ${MIN_PASSWORD} ký tự, và khác mật khẩu đăng nhập kho.`,
+  action: 'Tiếp tục',
+  fields: [
+    { name: 'password', label: 'Mật khẩu mã hoá', type: 'password', autoComplete: 'off' },
+    { name: 'again', label: 'Mật khẩu mã hoá, gõ lại', type: 'password', autoComplete: 'off' },
+  ],
+}
+
+const UNLOCK = {
+  title: 'Mở khoá kho',
+  note: 'Mỗi thiết bị chỉ cần nhập một lần.',
+  action: 'Mở khoá',
+  other: 'Quên mật khẩu mã hoá',
+  fields: [{ name: 'password', label: 'Mật khẩu mã hoá', type: 'password', autoComplete: 'off' }],
+}
+
+const RECOVER = {
+  title: 'Dùng mã khôi phục',
+  note: 'Nhập 32 ký tự bạn đã cất, sau đó đặt mật khẩu mã hoá mới.',
+  action: 'Tiếp tục',
+  other: 'Quay lại',
+  fields: [{ name: 'code', label: 'Mã khôi phục', autoComplete: 'off' }],
+}
+
+const showCode = (code: string) => ({
+  title: 'Cất mã khôi phục',
+  note: (
+    <>
+      Quên mật khẩu mã hoá thì chỉ còn mã này cứu được file. Mất cả hai là mất hết, không ai lấy lại được.
+      Ai có mã này cũng mở được file, nên hãy in ra hoặc chép vào chỗ kín.
+      <output className="code">{code}</output>
+      <button type="button" className="plain" onClick={() => void navigator.clipboard.writeText(code)}>Chép mã</button>
+    </>
+  ),
+  action: 'Tôi đã cất mã',
+  fields: [{ name: 'last', label: 'Gõ lại 4 ký tự cuối để xác nhận', autoComplete: 'off' }],
+})
+
+async function askNewPassword(ask: Ask): Promise<string> {
+  for (let error = ''; ; ) {
+    const { password, again } = await ask({ ...NEW_PASSWORD, error })
+    if (password!.length < MIN_PASSWORD) error = `Mật khẩu cần ít nhất ${MIN_PASSWORD} ký tự`
+    else if (password !== again) error = 'Hai lần gõ không giống nhau'
+    else return password!
+  }
+}
+
+// Trả về chìa chính của kho.
+async function openVault(ask: Ask, saved: vault.Vault | null): Promise<CryptoKey> {
+  if (!saved) {
+    // Lần đầu: chỉ lưu két sau khi người dùng xác nhận đã cất mã khôi phục.
+    const password = await askNewPassword(ask)
+    const secret = vault.newSecret()
+    const code = vault.toCode(secret)
+    for (let error = ''; ; error = 'Chưa đúng, hãy xem lại mã vừa cất') {
+      const { last } = await ask({ ...showCode(code), error })
+      if (last!.toUpperCase() === code.slice(-4)) break
+    }
+    await catalog.saveVault(await vault.lock(secret, password), null)
+    return vault.open(secret)
+  }
+
+  const known = await vault.remembered(saved)
+  if (known) return known
+
+  for (let error = ''; ; ) {
+    const answer = await ask({ ...UNLOCK, error })
+    error = 'Mật khẩu mã hoá chưa đúng'
+    if (!answer.other) {
+      const key = await vault.unlock(saved, answer.password!)
+      if (key) return key
+      continue
+    }
+    for (let codeError = ''; ; codeError = 'Mã khôi phục chưa đúng') {
+      const { code, other } = await ask({ ...RECOVER, error: codeError })
+      if (other) break
+      const secret = await vault.recover(saved, code!)
+      if (!secret) continue
+      await catalog.saveVault(await vault.lock(secret, await askNewPassword(ask)), saved)
+      return vault.open(secret)
+    }
+    error = ''
+  }
+}
+
 async function open(ask: Ask): Promise<void> {
   if (!catalog.configured) throw new Error('Thiếu VITE_SUPABASE_URL hoặc VITE_SUPABASE_KEY')
 
@@ -99,6 +192,11 @@ async function open(ask: Ask): Promise<void> {
 
   // 4. Mở kênh chứa file
   await telegram.openChannel(settings.channelId, catalog.saveChannel)
+
+  // 5. Mở khoá mã hoá
+  const key = await openVault(ask, settings.vault)
+  await vault.remember(key)
+  useMaster(key)
 }
 
 export function Gate({ children }: { children: ReactNode }) {
@@ -165,15 +263,16 @@ function QuestionForm({ form }: { form: Form & { answer: (values: Record<string,
       ))}
       <p className="error" role="alert">{form.error}</p>
       <button className="primary">{form.action}</button>
+      {form.other && <button type="button" className="plain" onClick={() => form.answer({ other: 'yes' })}>{form.other}</button>}
     </form>
   )
 }
 
-// Rời khỏi thiết bị này: xoá phiên Telegram trước, vì đó là thứ nguy hiểm nhất nếu để lại.
+// Rời khỏi thiết bị này: xoá phiên Telegram và chìa khoá trước, vì đó là hai thứ nguy hiểm nhất nếu để lại.
 export async function leave(): Promise<void> {
   await telegram.logOut()
+  await vault.forget()
   await catalog.signOut().catch(() => {})
-  const { clearThumbs } = await import('./thumbs')
   await clearThumbs()
   location.href = '/'
 }

@@ -1,11 +1,12 @@
-// Gửi và tải file: cắt thành đoạn, tính mã băm, thử lại khi lỗi. Các quy tắc từ bài 1 và bài 2.
+// Gửi và tải file: cắt thành đoạn, mã hoá, tính mã băm của bản đã mã hoá, thử lại khi lỗi.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { addFile, CatalogError, findByMessage, loadParts, setThumb, type Part } from './catalog'
+import { seal, sealedSize, unseal, type Source } from './crypto'
 import { imageType, type Item } from './item'
 import { explain, readPart, removeMessages, sendPart } from './telegram'
 
-const PART_SIZE = 2000 * 1024 * 1024 // giới hạn của tài khoản Telegram thường, khoảng 2 GB
+const PART_SIZE = 1999 * 1024 * 1024 // Telegram nhận tối đa 2000 MB, chừa chỗ cho phần mã hoá thêm vào
 const MAX_RETRIES = 3
 
 // Thử lại tối đa 3 lần. Bấm huỷ thì dừng ngay.
@@ -22,6 +23,41 @@ async function retry<T>(label: string, signal: AbortSignal | undefined, job: () 
     }
   }
 }
+
+// Tính mã băm của dữ liệu đi ngang qua.
+async function* hashing(source: Source, hash: { update(data: Uint8Array): unknown }): AsyncGenerator<Uint8Array> {
+  for await (const chunk of source) {
+    hash.update(chunk)
+    yield chunk
+  }
+}
+
+async function* read(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
+  const reader = stream.getReader()
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return
+      yield value
+    }
+  } finally {
+    await reader.cancel()
+  }
+}
+
+function toStream(source: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await source.next()
+      if (done) controller.close()
+      else controller.enqueue(value)
+    },
+    async cancel() { await source.return(undefined) },
+  })
+}
+
+// Tên trên Telegram là dãy ngẫu nhiên, để tên file không lộ ra ở đó.
+const secretName = () => crypto.randomUUID() + '.bin'
 
 // --- Gửi ---
 
@@ -41,16 +77,10 @@ export async function upload(
       const no = parts.length + 1
       const part = await retry(`Gửi đoạn ${no}`, signal, async () => {
         const hash = sha256.create()
-        // Đọc từng mảnh nhỏ: đọc tới đâu tính mã băm và gửi tới đó.
-        const data = slice.stream().pipeThrough(
-          new TransformStream<Uint8Array, Uint8Array>({
-            transform(chunk, controller) {
-              hash.update(chunk)
-              controller.enqueue(chunk)
-            },
-          }),
-        )
-        const messageId = await sendPart(data, slice.size, `${file.name}.part${no}`, (n) => onProgress(start + n), signal)
+        // Đọc từng mảnh nhỏ: đọc tới đâu mã hoá, tính mã băm và gửi tới đó.
+        const data = toStream(hashing(seal(read(slice.stream()), slice.size), hash))
+        const progress = (n: number) => onProgress(start + Math.min(n, slice.size))
+        const messageId = await sendPart(data, sealedSize(slice.size), secretName(), progress, signal)
         sent.push(messageId)
         return { no, messageId, size: slice.size, hash: bytesToHex(hash.digest()) }
       })
@@ -88,7 +118,7 @@ async function sendThumb(source: Blob): Promise<number> {
   bitmap.close()
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.8))
   if (!blob) throw new Error('không tạo được ảnh thu nhỏ')
-  return sendPart(blob.stream(), blob.size, 'thumb.jpg')
+  return sendPart(toStream(seal(read(blob.stream()), blob.size)), sealedSize(blob.size), secretName())
 }
 
 export const addThumb = async (item: Item, source: Blob) => setThumb(item.id, await sendThumb(source))
@@ -156,10 +186,10 @@ export async function download(
         const hash = sha256.create()
         let received = 0
         sink.begin(start)
-        for await (const chunk of readPart(part.messageId, signal)) {
+        const data = hashing(readPart(part.messageId, signal), hash)
+        for await (const chunk of item.encrypted ? unseal(data, part.size) : data) {
           received += chunk.length
           if (received > part.size) throw new Error('đoạn dài hơn dự kiến')
-          hash.update(chunk)
           await sink.write(chunk)
           onProgress?.(start + received)
         }

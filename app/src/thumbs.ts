@@ -1,4 +1,5 @@
 // Lấy ảnh thu nhỏ: có sẵn trong trình duyệt thì dùng, chưa có thì hỏi Telegram theo từng nhóm.
+import { unsealSmall } from './crypto'
 import { readSmall } from './telegram'
 
 const CACHE = 'edrive-thumbs'
@@ -29,7 +30,8 @@ async function load(messageId: number): Promise<string> {
   if (saved) return URL.createObjectURL(await saved.blob())
   const data = await fetchSoon(messageId)
   if (!data) throw new Error('không lấy được ảnh thu nhỏ')
-  const blob = new Blob([new Uint8Array(data)], { type: 'image/jpeg' })
+  const isPlain = data[0] === 0xff // ảnh JPEG gửi trước khi có mã hoá
+  const blob = new Blob([isPlain ? new Uint8Array(data) : await unsealSmall(data)], { type: 'image/jpeg' })
   await cache.put(key, new Response(blob))
   return URL.createObjectURL(blob)
 }

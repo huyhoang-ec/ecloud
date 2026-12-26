@@ -46,7 +46,8 @@ function Thumb({ messageId, label }: { messageId: number; label: string }) {
 function caption(item: Item | PlacedItem, showPath: boolean): string {
   if (item.deletedAt !== null) return `còn ${daysLeft(item)} ngày`
   if (showPath && 'path' in item) return ['Tất cả file', ...item.path].join(' › ')
-  return item.kind === 'folder' ? formatDate(item.createdAt) : `${formatDate(item.createdAt)} · ${formatSize(item.size)}`
+  if (item.kind === 'folder') return formatDate(item.createdAt)
+  return `${formatDate(item.createdAt)} · ${formatSize(item.size)}${item.encrypted ? '' : ' · chưa mã hoá'}`
 }
 
 export function Items({ items, showPath, layout, selected, onSelect, onOpen, onMove }: Props) {
