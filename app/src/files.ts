@@ -7,7 +7,7 @@ import { imageType, numbered, videoType, type Item } from './item'
 import { explain, readPart, removeMessages, sendPart, stillThere } from './telegram'
 import { alone, drop, keyOf, load, save, type SentPart, type Unfinished } from './unfinished'
 
-const PART_SIZE = 64 * 1024 * 1024 // đoạn nhỏ thì bị ngắt giữa chừng cũng chỉ phải gửi lại ít
+const PART_SIZE = 32 * 1024 * 1024 // đoạn nhỏ thì bị ngắt giữa chừng cũng chỉ phải gửi lại ít
 const MAX_RETRIES = 3
 
 // Đợi đến khi máy có mạng, hoặc đến khi bấm huỷ.
@@ -141,6 +141,7 @@ async function send(
   const now: Unfinished = { key, name: file.name, size: file.size, parentId, startedAt: last?.startedAt ?? Date.now(), parts: [], thumb: null }
   const remember = () => save(now).catch(() => {}) // không nhớ được thì vẫn gửi bình thường
   let reused = 0
+  if (!last) await remember() // ghi ngay từ đầu, để tab đóng sớm thì lần sau vẫn thấy file này còn dở
 
   for (const [i, slice] of pieces.entries()) {
     if (signal.aborted) throw new Error('Đã huỷ')
