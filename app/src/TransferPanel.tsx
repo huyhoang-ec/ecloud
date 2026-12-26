@@ -22,7 +22,11 @@ function status(t: Transfer, online: boolean): string {
   if (t.resume === 'pick') return t.error ?? `Gửi dở ${percent(t.done, t.size)}`
   if (t.state === 'failed') return t.error ?? 'Lỗi'
   if (!online) return 'Mất mạng, có mạng sẽ chạy tiếp'
-  return `${t.direction === 'up' ? 'Gửi' : 'Tải'} ${percent(t.done, t.size)}${t.left === undefined ? '' : ` · ${timeLeft(t.left)}`}`
+  return [
+    `${t.direction === 'up' ? 'Gửi' : 'Tải'} ${percent(t.done, t.size)}`,
+    t.files && `${t.files.done}/${t.files.total} file`,
+    t.left !== undefined && timeLeft(t.left),
+  ].filter(Boolean).join(' · ')
 }
 
 function title(transfers: Transfer[], folded: boolean): string {

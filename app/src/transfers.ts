@@ -4,6 +4,7 @@ import { requestBackup } from './backup'
 import { download, upload, type Cursor, type Sink } from './files'
 import type { Item } from './item'
 import { discard, keyOf, sentSize, sizeOf, type Unfinished } from './unfinished'
+import { zipInto, type Entry, type Zip } from './zip'
 
 export interface Transfer {
   key: number
@@ -13,6 +14,7 @@ export interface Transfer {
   done: number
   state: 'waiting' | 'running' | 'paused' | 'finished' | 'failed'
   left?: number // còn khoảng bao nhiêu giây
+  files?: { done: number; total: number } // gói zip: đã xong mấy file
   error?: string
   // Còn làm tiếp được. pick: tab cũ đã đóng, nên người dùng phải chọn lại file.
   resume?: 'retry' | 'pick'
@@ -21,7 +23,7 @@ export interface Transfer {
 }
 
 interface Job {
-  run(onProgress: (done: number) => void, signal: AbortSignal): Promise<void>
+  run(onProgress: (done: number, files?: number) => void, signal: AbortSignal): Promise<void>
   kept(): Promise<number> // số byte đã chắc chắn xong, dừng lại cũng không phải làm lại
   discard(): Promise<unknown> // bỏ hẳn, dọn phần đã làm
 }
@@ -84,7 +86,10 @@ async function pump(direction: 'up' | 'down'): Promise<void> {
   const job = jobs.get(next.key)!
   const tick = clock(next.size)
   try {
-    await job.run((done) => change(next.key, tick(done)), controller.signal)
+    await job.run((done, files) => change(next.key, {
+      ...tick(done),
+      ...(next.files && files !== undefined && { files: { ...next.files, done: files } }),
+    }), controller.signal)
     jobs.delete(next.key)
     change(next.key, { state: 'finished' })
   } catch (error) {
@@ -99,10 +104,10 @@ async function pump(direction: 'up' | 'down'): Promise<void> {
   void pump(direction)
 }
 
-function add(direction: 'up' | 'down', name: string, size: number, job: Job, uploadKey?: string): void {
+function add(direction: 'up' | 'down', name: string, size: number, job: Job, more: Partial<Transfer> = {}): void {
   const key = ++lastKey
   jobs.set(key, job)
-  set([...list, { key, direction, name, size, done: 0, state: 'waiting', uploadKey }])
+  set([...list, { key, direction, name, size, done: 0, state: 'waiting', ...more }])
   void pump(direction)
 }
 
@@ -116,7 +121,7 @@ export function addUpload(file: File, parentId: number, onSaved: (item: Item) =>
     },
     kept: () => sentSize(key),
     discard: () => discard(key),
-  }, key)
+  }, { uploadKey: key })
 }
 
 // Các file còn dở từ lần mở trước.
@@ -141,6 +146,22 @@ export function addDownload(item: Item, openSink: () => Promise<Sink>): void {
     kept: async () => cursor.bytes,
     discard: async () => sink?.abort(),
   })
+}
+
+// Nhiều file và thư mục thành một gói zip, tính là một lần tải.
+export function addZip(name: string, entries: Entry[], openSink: () => Promise<Sink>): void {
+  const items = entries.map((e) => e.item).filter((i) => i.kind === 'file')
+  let sink: Sink | undefined
+  let zip: Zip | undefined
+  add('down', name, items.reduce((sum, i) => sum + i.size, 0), {
+    async run(onProgress, signal) {
+      sink ??= await openSink()
+      zip ??= zipInto(entries, sink)
+      await zip.run(onProgress, signal)
+    },
+    kept: async () => zip?.kept() ?? 0,
+    discard: async () => sink?.abort(),
+  }, { files: { done: 0, total: items.length } })
 }
 
 // Giữ nguyên phần đã làm. File đang chạy thì dừng lại, file đang chờ thì thôi chờ.
