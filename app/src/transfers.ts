@@ -152,6 +152,11 @@ export function pause(key: number): void {
   controllers.get(key)!.abort()
 }
 
+// Vé không dùng được nữa: chuyển sang chọn lại file, kèm lý do.
+export function loseHandle(key: number, error: string): void {
+  set(list.map((t) => (t.key === key && t.upload ? { ...t, error, upload: { ...t.upload, handle: undefined } } : t)))
+}
+
 export function resume(key: number): void {
   change(key, { state: 'waiting', error: undefined, resume: undefined })
   void pump(list.find((t) => t.key === key)!.direction)

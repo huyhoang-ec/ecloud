@@ -4,6 +4,7 @@ import * as catalog from './catalog'
 import { Modal, MoveDialog, NameDialog, OrphanDialog } from './Dialogs'
 import { dropProps, isFileDrag } from './drag'
 import { leave } from './Gate'
+import { droppedFile, pickFiles } from './handles'
 import {
   BackIcon, DownloadIcon, GridIcon, ListIcon, MoveIcon, NewFolderIcon, RenameIcon, RestoreIcon,
   SearchIcon, TrashIcon, UploadIcon,
@@ -245,7 +246,7 @@ export function App() {
         e.preventDefault()
         setDropping(false)
         // Kéo cả thư mục thì trình duyệt đưa một "file" không đọc được, nên bỏ qua.
-        const list = [...e.dataTransfer.items].filter((i) => i.webkitGetAsEntry()?.isFile).map((i) => i.getAsFile()!)
+        const list = [...e.dataTransfer.items].filter((i) => i.webkitGetAsEntry()?.isFile).map(droppedFile)
         if (list.length < e.dataTransfer.items.length) setMessage({ text: 'Chưa gửi được cả thư mục, hãy chọn các file bên trong' })
         if (canUpload) sendFiles(list)
       }}
@@ -290,6 +291,7 @@ export function App() {
                   type="file"
                   multiple
                   hidden
+                  onClick={(e) => pickFiles(e, sendFiles)}
                   onChange={(e) => {
                     sendFiles([...(e.target.files ?? [])])
                     e.target.value = ''

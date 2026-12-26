@@ -18,6 +18,7 @@ export interface Unfinished {
   startedAt: number
   parts: SentPart[]
   thumb: number | null
+  handle?: FileSystemFileHandle // vé để mở lại file, chỉ có trên Chrome và Edge
 }
 
 const prefix = () => `upload/${currentChannel()}/` // mỗi kênh là một kho riêng
