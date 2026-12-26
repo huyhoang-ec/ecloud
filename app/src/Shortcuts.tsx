@@ -13,6 +13,8 @@ const GROUPS: [title: string, keys: [key: string, does: string][]][] = [
     ['D', 'Tải về'],
     ['F2', 'Đổi tên'],
     ['M', 'Chuyển tới thư mục khác'],
+    ['Ctrl + X, Ctrl + V', 'Cắt, rồi dán vào thư mục đang mở'],
+    ['Chuột phải', 'Mở menu thao tác'],
     ['Delete', 'Bỏ vào thùng rác'],
     ['R', 'Khôi phục (trong thùng rác)'],
     ['Ctrl + Z', 'Hoàn tác khi vừa bỏ vào thùng rác'],
@@ -22,6 +24,8 @@ const GROUPS: [title: string, keys: [key: string, does: string][]][] = [
     ['N', 'Thư mục mới'],
     ['/', 'Tìm trong kho'],
     ['V', 'Đổi dạng lưới, danh sách'],
+    ['L', 'Mở bộ lọc'],
+    ['I', 'Mở bảng chi tiết'],
     ['?', 'Mở bảng này'],
   ]],
   ['Khi xem trước', [

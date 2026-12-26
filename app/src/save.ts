@@ -25,23 +25,42 @@ const inMemory = (item: Item) => async (): Promise<Sink> => {
   return memorySink('application/octet-stream', (blob) => saveBlob(blob, item.name))
 }
 
-// Không ghi đè file có sẵn: 'anh.jpg' đã có thì lưu thành 'anh (1).jpg'.
-async function newFile(folder: FileSystemDirectoryHandle, name: string): Promise<FileSystemFileHandle> {
+// Không ghi đè thứ có sẵn: 'anh.jpg' đã có thì lưu thành 'anh (1).jpg'.
+async function fresh<T>(name: string, get: (name: string, options?: { create: true }) => Promise<T>): Promise<T> {
   for (let i = 0; ; i++) {
     const candidate = numbered(name, i)
     try {
-      await folder.getFileHandle(candidate)
+      await get(candidate)
     } catch (error) {
-      if ((error as Error).name === 'NotFoundError') return folder.getFileHandle(candidate, { create: true })
-      if ((error as Error).name !== 'TypeMismatchError') throw error // trùng tên với một thư mục thì thử tên khác
+      if ((error as Error).name === 'NotFoundError') return get(candidate, { create: true })
+      if ((error as Error).name !== 'TypeMismatchError') throw error // file trùng tên với thư mục, hoặc ngược lại, thì thử tên khác
     }
   }
 }
+const newFile = (folder: FileSystemDirectoryHandle, name: string) => fresh(name, (n, options) => folder.getFileHandle(n, options))
+const newFolder = (folder: FileSystemDirectoryHandle, name: string) => fresh(name, (n, options) => folder.getDirectoryHandle(n, options))
 
-export async function saveItems(items: Item[]): Promise<void> {
+// Lưu cả thư mục ra máy, giữ nguyên các thư mục con, kể cả thư mục trống.
+async function saveFolders(picked: Item[], all: Item[]): Promise<void> {
+  if (!pickers.showDirectoryPicker) throw new Error('Trình duyệt này chưa lưu được cả thư mục, hãy dùng Chrome hoặc Edge trên máy tính')
+  const root = await pickers.showDirectoryPicker({ mode: 'readwrite' })
+  const children = Map.groupBy(all, (i) => i.parentId)
+
+  async function save(item: Item, to: FileSystemDirectoryHandle): Promise<void> {
+    if (item.kind === 'file') return addDownload(item, async () => diskSink(await newFile(to, item.name)))
+    const folder = await newFolder(to, item.name)
+    for (const child of children.get(item.id) ?? []) await save(child, folder)
+  }
+  for (const item of picked) await save(item, root)
+}
+
+// all: mọi thứ đang dùng trong kho, để biết trong thư mục có gì.
+export async function saveItems(items: Item[], all: Item[]): Promise<void> {
   const big = items.reduce((sum, i) => sum + i.size, 0) > BIG
   try {
-    if (big && items.length === 1 && pickers.showSaveFilePicker) {
+    if (items.some((i) => i.kind === 'folder')) {
+      await saveFolders(items, all)
+    } else if (big && items.length === 1 && pickers.showSaveFilePicker) {
       const handle = await pickers.showSaveFilePicker({ suggestedName: items[0]!.name })
       addDownload(items[0]!, () => diskSink(handle))
     } else if (big && items.length > 1 && pickers.showDirectoryPicker) {

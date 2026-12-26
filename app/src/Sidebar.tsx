@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { requestBackup, useBackupStatus } from './backup'
 import { dropProps } from './drag'
-import { DriveIcon, FolderArt, NextIcon, TrashIcon } from './icons'
-import { sortByName, type Item } from './item'
+import { ClockIcon, DriveIcon, FolderArt, NextIcon, StorageIcon, TrashIcon } from './icons'
+import { formatSize, sortByName, type Item, type Place } from './item'
 
 function BackupStatus() {
   const { at, running, error } = useBackupStatus()
@@ -16,14 +16,15 @@ function BackupStatus() {
 
 interface Props {
   folders: Item[]
-  current: number | 'trash'
+  current: Place
+  used: number // tổng dung lượng đang nằm trên Telegram
   openIds: number[] // các thư mục chứa thư mục đang xem, luôn mở sẵn
   onMove: (ids: number[], folderId: number) => void
   onShortcuts: () => void
   onLogout: () => void
 }
 
-export function Sidebar({ folders, current, openIds, onMove, onShortcuts, onLogout }: Props) {
+export function Sidebar({ folders, current, used, openIds, onMove, onShortcuts, onLogout }: Props) {
   const [toggled, setToggled] = useState<Record<number, boolean>>({})
 
   const branch = (parentId: number, depth: number) =>
@@ -65,11 +66,20 @@ export function Sidebar({ folders, current, openIds, onMove, onShortcuts, onLogo
   return (
     <nav className="sidebar" aria-label="Thư mục">
       <p className="brand">edrive</p>
-      <a href="#/" aria-current={current === 0 ? 'page' : undefined} {...dropProps(0, onMove)}>
+      <a href="#/" aria-label="Tất cả file" aria-current={current === 0 ? 'page' : undefined} {...dropProps(0, onMove)}>
         <DriveIcon />
         <span>Tất cả file</span>
       </a>
-      <a href="#/trash" aria-current={current === 'trash' ? 'page' : undefined}>
+      <a href="#/recent" aria-label="Gần đây" aria-current={current === 'recent' ? 'page' : undefined}>
+        <ClockIcon />
+        <span>Gần đây</span>
+      </a>
+      <a href="#/storage" aria-label="Dung lượng" aria-current={current === 'storage' ? 'page' : undefined}>
+        <StorageIcon />
+        <span>Dung lượng</span>
+        {used > 0 && <small>{formatSize(used)}</small>}
+      </a>
+      <a href="#/trash" aria-label="Thùng rác" aria-current={current === 'trash' ? 'page' : undefined}>
         <TrashIcon />
         <span>Thùng rác</span>
       </a>

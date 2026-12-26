@@ -2,7 +2,7 @@
 import { loadParts } from './catalog'
 import { unsealAt } from './crypto'
 import { retry } from './files'
-import { videoType, type Item } from './item'
+import { audioType, videoType, type Item } from './item'
 import { rangeReader } from './telegram'
 
 const WINDOW = 1024 * 1024 // mỗi lần hỏi Telegram 1 MB
@@ -68,7 +68,7 @@ async function openParts(item: Item, signal: AbortSignal): Promise<Video> {
   })
   if (start !== item.size) throw new Error('Sổ thiếu thông tin các đoạn của file')
   return {
-    type: videoType(item)!,
+    type: videoType(item) ?? audioType(item)!,
     size: item.size,
     read: (at) => {
       const part = parts.findLast((p) => p.from <= at)!

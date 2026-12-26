@@ -3,11 +3,12 @@ import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } 
 interface Props {
   selected: Set<number>
   onSelect: (ids: Set<number>) => void
+  onMenu: (x: number, y: number) => void // bấm chuột phải vào chỗ trống
   children: ReactNode
 }
 
 // Vùng chứa danh sách. Bấm chỗ trống để bỏ chọn, kéo chuột từ chỗ trống để quét khung chọn.
-export function PickArea({ selected, onSelect, children }: Props) {
+export function PickArea({ selected, onSelect, onMenu, children }: Props) {
   const area = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; before: Set<number> } | null>(null) // điểm bắt đầu kéo
   const mouse = useRef({ x: 0, y: 0 })
@@ -83,6 +84,10 @@ export function PickArea({ selected, onSelect, children }: Props) {
       }}
       onScroll={sweep}
       onClick={click}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        onMenu(e.clientX, e.clientY)
+      }}
     >
       {children}
       {box && <div className="sweep" style={box} />}

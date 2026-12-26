@@ -12,6 +12,7 @@ function lockdown(supabaseUrl: string): Plugin {
     "style-src 'self'",
     "img-src 'self' blob: data:",
     "media-src 'self' blob:", // video: phát từ kho, và lấy khung hình của file sắp gửi
+    "frame-src blob:", // PDF: khung xem của chính trình duyệt, dữ liệu do trang này giải mã
     "worker-src 'self'",
     `connect-src 'self' ${supabaseUrl} wss://*.web.telegram.org`,
     "base-uri 'none'",

@@ -19,6 +19,12 @@ export const GridIcon = line(<path d="M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM
 export const ListIcon = line(<path d="M8.500 6.500h11M8.500 12h11M8.500 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01" />)
 export const DriveIcon = line(<path d="M4.500 13.500 7 5.500h10l2.500 8M4.500 13.500v4a1.500 1.500 0 0 0 1.500 1.500h12a1.500 1.500 0 0 0 1.500-1.500v-4zM16 16.250h.01" />)
 export const SelectAllIcon = line(<path d="M6.500 4.500h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM8.500 12l2.500 2.500 4.500-5" />)
+export const FilterIcon = line(<path d="M4.500 6.500h15M7.500 12h9M10.500 17.500h3" />)
+export const FolderUpIcon = line(<path d="M3.500 7.500a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 16.500v-5.500m0 0-2.300 2.300M12 11l2.300 2.300" />)
+export const InfoIcon = line(<><circle cx="12" cy="12" r="8" /><path d="M12 11.500v4.500M12 8.250h.01" /></>)
+export const MoreIcon = line(<path strokeWidth="2.600" d="M6 12h.01M12 12h.01M18 12h.01" />)
+export const ClockIcon = line(<><circle cx="12" cy="12" r="8" /><path d="M12 7.500V12l3 2" /></>)
+export const StorageIcon = line(<path d="M12 4a8 8 0 1 0 8 8h-8zM15.500 4.800A8 8 0 0 1 19.200 8.500h-3.700z" />)
 export const CloseIcon = line(<path d="m6 6 12 12M18 6 6 18" />)
 export const RestoreIcon = line(<path d="M4.500 9.500h9a5 5 0 0 1 0 10H9M4.500 9.500 8 6M4.500 9.500 8 13" />)
 

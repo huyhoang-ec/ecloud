@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { dropProps, startDrag } from './drag'
-import { FileArt, FolderArt } from './icons'
+import { FileArt, FolderArt, MoreIcon } from './icons'
 import { daysLeft, extension, formatDate, formatSize, type Item, type PlacedItem } from './item'
 import { isElsewhere, nextIndex } from './keys'
 import { thumbUrl } from './thumbs'
@@ -10,9 +10,11 @@ interface Props {
   showPath: boolean
   layout: 'grid' | 'list'
   selected: Set<number>
+  cut: Set<number> // đang chờ dán sang chỗ khác, nên hiện mờ đi
   onSelect: (ids: Set<number>) => void
   onOpen: (item: Item) => void
   onMove?: (ids: number[], folderId: number) => void
+  onMenu: (item: Item, x: number, y: number) => void
 }
 
 export const Art = ({ item }: { item: Item }) => {
@@ -46,12 +48,11 @@ function Thumb({ messageId, label }: { messageId: number; label: string }) {
 
 function caption(item: Item | PlacedItem, showPath: boolean): string {
   if (item.deletedAt !== null) return `còn ${daysLeft(item)} ngày`
-  if (showPath && 'path' in item) return ['Tất cả file', ...item.path].join(' › ')
-  if (item.kind === 'folder') return formatDate(item.createdAt)
-  return `${formatDate(item.createdAt)} · ${formatSize(item.size)}${item.encrypted ? '' : ' · chưa mã hoá'}`
+  const about = item.kind === 'folder' ? formatDate(item.createdAt) : `${formatDate(item.createdAt)} · ${formatSize(item.size)}${item.encrypted ? '' : ' · chưa mã hoá'}`
+  return showPath && 'path' in item ? `${['Tất cả file', ...item.path].join(' › ')} · ${about}` : about
 }
 
-export function Items({ items, showPath, layout, selected, onSelect, onOpen, onMove }: Props) {
+export function Items({ items, showPath, layout, selected, cut, onSelect, onOpen, onMove, onMenu }: Props) {
   const last = useRef(0) // mục vừa bấm gần nhất, là đầu của dãy khi giữ Shift
   const list = useRef<HTMLUListElement>(null)
 
@@ -116,7 +117,16 @@ export function Items({ items, showPath, layout, selected, onSelect, onOpen, onM
   return (
     <ul ref={list} className={selected.size > 0 ? `${layout} picking` : layout}>
       {items.map((item) => (
-        <li key={item.id} data-id={item.id}>
+        <li
+          key={item.id}
+          data-id={item.id}
+          className={cut.has(item.id) ? 'cut' : undefined}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            onMenu(item, e.clientX, e.clientY)
+          }}
+        >
           <button
             className="item"
             title={item.name}
@@ -139,6 +149,17 @@ export function Items({ items, showPath, layout, selected, onSelect, onOpen, onM
             checked={selected.has(item.id)}
             onChange={(e) => tick((e.nativeEvent as globalThis.MouseEvent).shiftKey, item)}
           />
+          <button
+            className="more"
+            aria-label={`Thao tác với ${item.name}`}
+            title="Thao tác"
+            onClick={(e) => {
+              const { left, bottom } = e.currentTarget.getBoundingClientRect()
+              onMenu(item, left, bottom)
+            }}
+          >
+            <MoreIcon />
+          </button>
         </li>
       ))}
     </ul>

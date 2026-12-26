@@ -1,0 +1,64 @@
+// Lọc danh sách theo loại, ngày gửi lên và dung lượng.
+import { KIND_NAMES, kindOf, type Item, type Kind } from './item'
+
+const MB = 1_000_000
+const DAYS = { today: 'Hôm nay', week: '7 ngày qua', month: '30 ngày qua', year: 'Năm nay' }
+const SIZES = { small: 'Dưới 10 MB', medium: '10 MB đến 100 MB', large: '100 MB đến 1 GB', huge: 'Trên 1 GB' }
+
+export interface Filter {
+  kind: Kind | ''
+  date: keyof typeof DAYS | ''
+  size: keyof typeof SIZES | ''
+}
+
+export const NO_FILTER: Filter = { kind: '', date: '', size: '' }
+export const isFiltering = (f: Filter) => f.kind !== '' || f.date !== '' || f.size !== ''
+
+function since(date: keyof typeof DAYS): number {
+  const now = new Date()
+  const back = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime()
+  if (date === 'today') return back(0)
+  if (date === 'week') return back(7)
+  if (date === 'month') return back(30)
+  return new Date(now.getFullYear(), 0, 1).getTime()
+}
+
+function sizeOf(item: Item): keyof typeof SIZES {
+  if (item.size < 10 * MB) return 'small'
+  if (item.size < 100 * MB) return 'medium'
+  return item.size < 1000 * MB ? 'large' : 'huge'
+}
+
+export function filterItems<T extends Item>(items: T[], filter: Filter): T[] {
+  if (!isFiltering(filter)) return items
+  const start = filter.date === '' ? 0 : since(filter.date)
+  return items.filter(
+    (i) =>
+      (filter.kind === '' || kindOf(i) === filter.kind) &&
+      i.createdAt >= start &&
+      (filter.size === '' || (i.kind === 'file' && sizeOf(i) === filter.size)),
+  )
+}
+
+export function FilterBar({ filter, onChange }: { filter: Filter; onChange: (filter: Filter) => void }) {
+  const pick = (key: keyof Filter, label: string, any: string, options: Record<string, string>) => (
+    <select
+      aria-label={label}
+      className={filter[key] === '' ? undefined : 'on'}
+      value={filter[key]}
+      onChange={(e) => onChange({ ...filter, [key]: e.target.value })}
+    >
+      <option value="">{any}</option>
+      {Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+    </select>
+  )
+
+  return (
+    <div className="filters" role="group" aria-label="Bộ lọc">
+      {pick('kind', 'Loại', 'Mọi loại', KIND_NAMES)}
+      {pick('date', 'Ngày gửi lên', 'Mọi ngày', DAYS)}
+      {pick('size', 'Dung lượng', 'Mọi dung lượng', SIZES)}
+      {isFiltering(filter) && <button className="plain" onClick={() => onChange(NO_FILTER)}>Bỏ lọc</button>}
+    </div>
+  )
+}

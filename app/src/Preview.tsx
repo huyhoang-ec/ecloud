@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { addThumb, openImage } from './files'
 import { BackIcon, CloseIcon, DownloadIcon, NextIcon } from './icons'
-import { formatDate, formatSize, imageType, videoType, type Item } from './item'
+import { audioType, formatDate, formatSize, imageType, isPdf, isText, videoType, type Item } from './item'
 import { Art } from './Items'
+import { openPdf, openText, PDF_LIMIT, TEXT_LIMIT } from './open'
 import { openVideo, type Playable } from './video'
 
 interface Props {
@@ -31,8 +32,8 @@ export function Preview({ files, item, onChange, onClose, onSave, onThumb }: Pro
       onKeyDown={(e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return
         if (e.key.toLowerCase() === 'd' && !e.shiftKey && !e.repeat) onSave(item)
-        if (e.target instanceof HTMLVideoElement) return // đang ở trong video thì mũi tên là để tua, phím cách đã có sẵn
-        const video = e.currentTarget.querySelector('video')
+        if (e.target instanceof HTMLMediaElement) return // đang ở trong video thì mũi tên là để tua, phím cách đã có sẵn
+        const video = e.currentTarget.querySelector<HTMLMediaElement>('video, audio')
         if (e.key === ' ' && video) {
           e.preventDefault()
           if (e.repeat) return
@@ -43,7 +44,7 @@ export function Preview({ files, item, onChange, onClose, onSave, onThumb }: Pro
         if (e.key === 'ArrowRight' && next) onChange(next)
       }}
       // Firefox bấm nút đang đứng (thường là nút Đóng) khi nhả phím cách, nên chặn cả lúc nhả.
-      onKeyUp={(e) => { if (e.key === ' ' && !(e.target instanceof HTMLVideoElement) && e.currentTarget.querySelector('video')) e.preventDefault() }}
+      onKeyUp={(e) => { if (e.key === ' ' && !(e.target instanceof HTMLMediaElement) && e.currentTarget.querySelector('video, audio')) e.preventDefault() }}
     >
       <header>
         <button className="tool" aria-label="Đóng" onClick={() => dialog.current?.close()}><CloseIcon /></button>
@@ -57,8 +58,10 @@ export function Preview({ files, item, onChange, onClose, onSave, onThumb }: Pro
         <button className="tool" aria-label="File trước" disabled={!previous} onClick={() => previous && onChange(previous)}><BackIcon /></button>
         {imageType(item) ? (
           <Picture key={item.id} item={item} onThumb={onThumb} />
-        ) : videoType(item) ? (
-          <Video key={item.id} item={item} onSave={onSave} />
+        ) : videoType(item) || audioType(item) ? (
+          <Media key={item.id} item={item} onSave={onSave} />
+        ) : isPdf(item) || isText(item) ? (
+          <Document key={item.id} item={item} onSave={onSave} />
         ) : (
           <NoPreview item={item} reason="Chưa xem trước được loại file này" onSave={onSave} />
         )}
@@ -78,21 +81,66 @@ function NoPreview({ item, reason, onSave }: { item: Item; reason: string; onSav
   )
 }
 
-function Video({ item, onSave }: { item: Item; onSave: (item: Item) => void }) {
+// PDF mở bằng khung xem có sẵn của trình duyệt. File chữ thì hiện nguyên văn.
+function Document({ item, onSave }: { item: Item; onSave: (item: Item) => void }) {
+  const [url, setUrl] = useState('')
+  const [text, setText] = useState<string>()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const pdf = isPdf(item)
+    if (pdf && !navigator.pdfViewerEnabled) return setError('Trình duyệt này không mở được PDF ngay trong trang. Hãy tải về để xem.')
+    const limit = pdf ? PDF_LIMIT : TEXT_LIMIT
+    if (item.size > limit) return setError(`File lớn hơn ${formatSize(limit)}, hãy tải về để xem.`)
+    const stop = new AbortController()
+    let made = ''
+    const open = pdf
+      ? openPdf(item, stop.signal).then((blob) => {
+          if (stop.signal.aborted) return
+          made = URL.createObjectURL(blob)
+          setUrl(made)
+        })
+      : openText(item, stop.signal).then((found) => { if (!stop.signal.aborted) setText(found) })
+    open.catch((e: Error) => { if (!stop.signal.aborted) setError(`Không mở được file: ${e.message}`) })
+    return () => {
+      stop.abort()
+      URL.revokeObjectURL(made)
+    }
+  }, [item.id])
+
+  if (error) return <NoPreview item={item} reason={error} onSave={onSave} />
+  if (url) return <iframe className="paper-view" src={url} title={item.name} />
+  if (text !== undefined) return <pre className="paper-view" tabIndex={0} aria-label={item.name}>{text}</pre>
+  return <p className="loading" role="status">Đang lấy file từ Telegram…</p>
+}
+
+// Video và nhạc: phát tới đâu lấy tới đó.
+function Media({ item, onSave }: { item: Item; onSave: (item: Item) => void }) {
   const [video, setVideo] = useState<Playable>()
   const [error, setError] = useState('')
+  const what = videoType(item) ? 'video' : 'nhạc'
+  const unsupported = `Trình duyệt này không phát được ${what} này. Hãy tải về để ${videoType(item) ? 'xem' : 'nghe'}.`
 
   useEffect(() => {
     const stop = new AbortController()
     openVideo(item, stop.signal).then(
       (opened) => { if (!stop.signal.aborted) setVideo(opened) },
-      (e: Error) => { if (!stop.signal.aborted) setError(`Không phát được video: ${e.message}`) },
+      (e: Error) => { if (!stop.signal.aborted) setError(`Không phát được ${what}: ${e.message}`) },
     )
     return () => stop.abort()
   }, [item.id])
 
   if (error) return <NoPreview item={item} reason={error} onSave={onSave} />
-  if (!video) return <p className="loading" role="status">Đang lấy video từ Telegram…</p>
+  if (!video) return <p className="loading" role="status">Đang lấy {what} từ Telegram…</p>
+  const failed = () => setError(video.problem() ? `Không phát được ${what}: ${video.problem()}` : unsupported)
+  if (audioType(item)) {
+    return (
+      <div className="no-preview">
+        <Art item={item} />
+        <audio src={video.url} controls autoPlay controlsList="nodownload" aria-label={item.name} onError={failed} />
+      </div>
+    )
+  }
   return (
     <video
       className="photo"
@@ -103,13 +151,11 @@ function Video({ item, onSave }: { item: Item; onSave: (item: Item) => void }) {
       controlsList="nodownload"
       aria-label={item.name}
       // Có tiếng mà không có hình: trình duyệt không hiểu kiểu nén hình của video này.
-      onLoadedMetadata={(e) => { if (e.currentTarget.videoWidth === 0) setError(UNSUPPORTED) }}
-      onError={() => setError(video.problem() ? `Không phát được video: ${video.problem()}` : UNSUPPORTED)}
+      onLoadedMetadata={(e) => { if (e.currentTarget.videoWidth === 0) setError(unsupported) }}
+      onError={failed}
     />
   )
 }
-
-const UNSUPPORTED = 'Trình duyệt này không phát được video này. Hãy tải về để xem.'
 
 function Picture({ item, onThumb }: { item: Item; onThumb: (item: Item) => void }) {
   const [url, setUrl] = useState('')
