@@ -1,5 +1,6 @@
 // Gửi cả thư mục: đọc cây thư mục trên máy, rồi dựng lại y như vậy trong kho.
 import { createFolder } from './catalog'
+import { droppedFile } from './handles'
 import { numbered, type Item } from './item'
 
 export interface Found {
@@ -18,12 +19,15 @@ const JUNK = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
 
 export async function readDrop(items: DataTransferItemList): Promise<Found[]> {
   // Trình duyệt chỉ cho xem danh sách này đúng lúc thả, nên phải lấy hết trước khi chờ bất cứ việc gì.
-  const entries = [...items].map((i) => i.webkitGetAsEntry()).filter((e) => e !== null)
+  const dropped = [...items].map((item) => {
+    const entry = item.webkitGetAsEntry()
+    return { entry, file: entry?.isFile ? droppedFile(item) : null } // file thả trực tiếp thì gửi tiếp được sau khi đóng tab
+  })
   const found: Found[] = []
 
   async function visit(entry: FileSystemEntry, path: string[]): Promise<void> {
     if (entry.isFile) {
-      if (path.length > 0 && JUNK.has(entry.name)) return
+      if (JUNK.has(entry.name)) return
       const file = await new Promise<File>((done, fail) => (entry as FileSystemFileEntry).file(done, fail))
       found.push({ path, file })
       return
@@ -39,7 +43,10 @@ export async function readDrop(items: DataTransferItemList): Promise<Found[]> {
     }
   }
 
-  for (const entry of entries) await visit(entry, [])
+  for (const { entry, file } of dropped) {
+    if (file) found.push({ path: [], file })
+    else if (entry) await visit(entry, [])
+  }
   return found
 }
 

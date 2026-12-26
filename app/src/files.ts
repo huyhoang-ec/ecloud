@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { addFile, CatalogError, findByMessage, loadParts, setThumb, type Part } from './catalog'
 import { seal, sealedSize, unseal, type Source } from './crypto'
+import { handleOf } from './handles'
 import { imageType, numbered, videoType, type Item } from './item'
 import { explain, readPart, removeMessages, sendPart, stillThere } from './telegram'
 import { alone, drop, keyOf, load, save, type SentPart, type Unfinished } from './unfinished'
@@ -33,7 +34,10 @@ export async function retry<T>(label: string, signal: AbortSignal | undefined, j
       }
       if (attempt === MAX_RETRIES) throw new Error(`${label} thất bại sau ${MAX_RETRIES} lần thử lại: ${explain(error)}`)
       const seconds = (error as { seconds?: unknown }).seconds
-      await new Promise((done) => setTimeout(done, (typeof seconds === 'number' ? seconds : 2) * 1000))
+      await new Promise<void>((done) => {
+        setTimeout(done, (typeof seconds === 'number' ? seconds : 2) * 1000)
+        signal?.addEventListener('abort', () => done(), { once: true }) // bấm dừng thì thôi chờ
+      })
     }
   }
 }
@@ -103,7 +107,7 @@ export function upload(
   signal: AbortSignal,
 ): Promise<Item> {
   const key = keyOf(file)
-  return alone(key, () => send(key, file, parentId, onProgress, signal))
+  return alone(key, () => send(key, file, parentId, onProgress, signal), signal)
 }
 
 const slices = (file: File) =>
@@ -138,8 +142,9 @@ async function send(
 
   const before = last ? [...last.parts.map((p) => p.messageId), ...(last.thumb === null ? [] : [last.thumb])] : []
   const there = await stillThere(before)
-  const now: Unfinished = { key, name: file.name, size: file.size, parentId, startedAt: last?.startedAt ?? Date.now(), parts: [], thumb: null }
-  const remember = () => save(now).catch(() => {}) // không nhớ được thì vẫn gửi bình thường
+  const now: Unfinished = { key, name: file.name, size: file.size, parentId, startedAt: last?.startedAt ?? Date.now(), parts: [], thumb: null, handle: await handleOf(file) }
+  // Cửa sổ ẩn danh có thể không cất được vé, nên thử lại không kèm vé. Vẫn không được thì cứ gửi bình thường.
+  const remember = () => save(now).catch(() => save({ ...now, handle: undefined })).catch(() => {})
   let reused = 0
   if (!last) await remember() // ghi ngay từ đầu, để tab đóng sớm thì lần sau vẫn thấy file này còn dở
 

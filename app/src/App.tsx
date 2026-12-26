@@ -7,6 +7,7 @@ import { dropProps, isFileDrag } from './drag'
 import { FilterBar, filterItems, isFiltering, NO_FILTER, type Filter } from './Filter'
 import { placeFound, readDrop, readPicked, type Found, type Placed } from './folders'
 import { leave } from './Gate'
+import { pickFiles } from './handles'
 import {
   BackIcon, DownloadIcon, FilterIcon, FolderUpIcon, GridIcon, InfoIcon, ListIcon, MoveIcon, NewFolderIcon, RenameIcon, RestoreIcon,
   SearchIcon, SelectAllIcon, TrashIcon, UploadIcon,
@@ -464,6 +465,7 @@ export function App() {
                   type="file"
                   multiple
                   hidden
+                  onClick={(e) => pickFiles(e, sendFiles)}
                   onChange={(e) => {
                     sendFiles([...(e.target.files ?? [])])
                     e.target.value = ''
