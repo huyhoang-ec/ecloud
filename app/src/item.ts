@@ -65,7 +65,7 @@ export const videoType = (item: { name: string; kind?: string }): string | undef
 
 export const KIND_NAMES = {
   folder: 'Thư mục', image: 'Ảnh', video: 'Video', audio: 'Nhạc', pdf: 'PDF',
-  document: 'Tài liệu', archive: 'File nén', other: 'Loại khác',
+  word: 'Word', excel: 'Excel', slides: 'PowerPoint', text: 'Văn bản', archive: 'File nén', other: 'Loại khác',
 }
 export type Kind = keyof typeof KIND_NAMES
 
@@ -74,7 +74,10 @@ const KINDS: Partial<Record<Kind, string>> = {
   video: 'mp4 m4v mov webm mkv avi wmv flv mpg mpeg 3gp mts',
   audio: 'mp3 m4a aac wav ogg oga opus flac wma aiff',
   pdf: 'pdf',
-  document: 'doc docx xls xlsx ppt pptx odt ods odp rtf pages numbers key epub txt md csv tsv',
+  word: 'doc docx docm odt rtf pages',
+  excel: 'xls xlsx xlsm ods numbers csv tsv',
+  slides: 'ppt pptx pps ppsx odp key',
+  text: 'txt md epub',
   archive: 'zip rar 7z tar gz bz2 xz iso',
 }
 const KIND_OF = new Map(Object.entries(KINDS).flatMap(([kind, list]) => list.split(' ').map((e) => [e, kind as Kind])))

@@ -111,6 +111,11 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; conta
 .paste { white-space: nowrap; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--line); }
 .filters .on { background: var(--pick); border-color: var(--accent); }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.kinds button { padding: 5px 11px; border: 1px solid var(--line); border-radius: 99px; }
+.kinds button:hover { background: var(--hover); }
+.kinds button[aria-pressed='true'] { background: var(--pick); border-color: var(--accent); font-weight: 600; }
+.kinds span { margin-left: 2px; color: var(--muted); font-weight: 400; }
 .divider { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
 .search { position: relative; width: 250px; flex: 0 1 250px; min-width: 130px; margin-left: 6px; }
 .search .icon { position: absolute; left: 9px; top: 9px; width: 17px; height: 17px; color: var(--muted); pointer-events: none; }

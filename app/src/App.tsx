@@ -155,17 +155,30 @@ export function App() {
     setMessage({ text: 'Thư mục này không còn trong kho' })
   }, [missing])
 
+  // Đang tìm thì luôn hiện các loại có trong kết quả, để bấm một cái là lọc được.
+  const showFilters = !inTrash && (filterBar === 'on' || searching)
+
+  // Những mục hợp với ô tìm, ngày và dung lượng, chưa xét loại. Để đếm mỗi loại có bao nhiêu.
+  const pool = useMemo(() => {
+    if (inTrash || !(showFilters || filtering || special)) return []
+    const { date, size } = filter
+    const from = searching ? placed : typeof place === 'number' ? contents(placed, place) : placed.filter((i) => i.kind === 'file')
+    const found = filterItems(from, { ...NO_FILTER, date, size })
+    return searching ? search(found, query) : found // cái sát nhất ở trên đầu
+  }, [placed, inTrash, showFilters, filtering, special, searching, query, filter.date, filter.size, place])
+
   const shown = useMemo(() => {
     if (!all) return null
-    if (searching) return search(filterItems(placed, filter), query, LIMIT) // cái sát nhất ở trên đầu
+    const ofKind = () => filterItems(pool, { ...NO_FILTER, kinds: filter.kinds })
+    if (searching) return ofKind().slice(0, LIMIT)
     if (place === 'trash') return all.filter((i) => i.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!)
     if (place === 'recent' || place === 'storage') {
-      return filterItems(placed.filter((i) => i.kind === 'file'), filter).sort(compare[place === 'recent' ? 'date' : 'size']).slice(0, LIMIT)
+      return ofKind().toSorted(compare[place === 'recent' ? 'date' : 'size']).slice(0, LIMIT)
     }
     // Đang lọc thì tìm trong cả các thư mục con.
-    const here = isFiltering(filter) ? filterItems(contents(placed, place), filter) : placed.filter((i) => i.parentId === place)
-    return here.sort((a, b) => (a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : compare[sort](a, b) || sortByName(a, b)))
-  }, [all, placed, searching, query, filter, place, sort])
+    const here = filtering ? ofKind() : placed.filter((i) => i.parentId === place)
+    return here.toSorted((a, b) => (a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : compare[sort](a, b) || sortByName(a, b)))
+  }, [all, placed, pool, searching, filtering, filter.kinds, place, sort])
 
   const picked = (shown ?? []).filter((i) => selected.has(i.id))
   const pickedSize = picked.reduce((sum, i) => sum + i.size, 0)
@@ -343,6 +356,12 @@ export function App() {
     setFilter(NO_FILTER) // không để danh sách bị lọc mà không thấy bộ lọc đâu
   }
 
+  function changeQuery(text: string) {
+    setQuery(text)
+    setSelected(new Set())
+    if (text.trim() === '' && filterBar === 'off') setFilter(NO_FILTER) // thanh lọc sắp ẩn đi
+  }
+
   function changeFilter(next: Filter) {
     setFilter(next)
     setSelected(new Set())
@@ -509,19 +528,16 @@ export function App() {
               aria-label="Tìm trong toàn bộ kho"
               placeholder="Tìm trong kho"
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                setSelected(new Set())
-              }}
+              onChange={(e) => changeQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') setQuery('')
+                if (e.key === 'Escape') changeQuery('')
                 if (e.key === 'Enter' && searching && shown?.[0]) openItem(shown[0])
               }}
             />
           </label>
         </header>
 
-        {filterBar === 'on' && !inTrash && <FilterBar filter={filter} onChange={changeFilter} />}
+        {showFilters && <FilterBar filter={filter} items={pool} more={filterBar === 'on'} onChange={changeFilter} />}
 
         {trail.length > 1 && !searching && (
           <nav className="crumbs" aria-label="Đường dẫn">
@@ -539,7 +555,7 @@ export function App() {
 
         <PickArea selected={selected} onSelect={setSelected} onMenu={(x, y) => { setSelected(new Set()); setMenu({ x, y, items: [] }) }}>
           {place === 'storage' && !searching && !filtering && all && (
-            <StorageSummary all={all} placed={placed} onPick={(kind) => { setFilterBar('on'); changeFilter({ ...NO_FILTER, kind }) }} />
+            <StorageSummary all={all} placed={placed} onPick={(kind) => { setFilterBar('on'); changeFilter({ ...NO_FILTER, kinds: [kind] }) }} />
           )}
           {shown && shown.length > 0 && (
             <Items
