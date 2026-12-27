@@ -1,7 +1,10 @@
 // Nói chuyện với Telegram, ngay trong trình duyệt. Phiên đăng nhập chỉ nằm trên thiết bị này.
 import { InputMedia, TelegramClient } from '@mtcute/web'
 
-const CHANNEL = 'Kho edrive'
+const CHANNEL = 'Kho ecloud'
+const CHANNELS = [CHANNEL, 'Kho edrive'] // tên cũ của dự án, kho lập từ trước vẫn mang tên này
+// Những tên 'edrive' còn lại trong code (kho trên trình duyệt, nhãn tạo chìa, bản sao lưu) phải giữ nguyên:
+// đổi là mất phiên đăng nhập, không mở được file cũ và không tìm ra bản sao lưu.
 const STORAGE = 'edrive' // tên kho IndexedDB chứa phiên đăng nhập
 const PART_NAME = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.bin$/ // tên do secretName() đặt
 const MAX_SILENCE = 10 * 60 * 1000 // Telegram im lặng quá 10 phút thì coi như lỗi
@@ -68,7 +71,7 @@ export async function openChannel(id: number | null, save: (id: number) => Promi
   if (id === null) {
     const chat = await tg.createChannel({
       title: CHANNEL,
-      description: 'Chứa các đoạn file của edrive. Đừng xoá tin nhắn ở đây.',
+      description: 'Chứa các đoạn file của ecloud. Đừng xoá tin nhắn ở đây.',
     })
     id = chat.id
     await save(id)
@@ -106,7 +109,7 @@ export async function* backupsIn(channelId: number): AsyncGenerator<BackupMessag
 export async function findStore(): Promise<(BackupMessage & { channelId: number }) | null> {
   let newest: (BackupMessage & { channelId: number }) | null = null
   for await (const { peer } of tg.iterDialogs()) {
-    if (peer.type !== 'chat' || peer.title !== CHANNEL || !peer.isCreator) continue
+    if (peer.type !== 'chat' || !CHANNELS.includes(peer.title) || !peer.isCreator) continue
     for await (const backup of backupsIn(peer.id)) {
       if (!newest || backup.date > newest.date) newest = { ...backup, channelId: peer.id }
       break
@@ -244,7 +247,7 @@ export async function stillThere(ids: number[]): Promise<Set<number>> {
   return found
 }
 
-// Các đoạn do edrive gửi trước một thời điểm. Chỉ nhận đúng kiểu tên ngẫu nhiên của edrive,
+// Các đoạn do ecloud gửi trước một thời điểm. Chỉ nhận đúng kiểu tên ngẫu nhiên của ecloud,
 // nên không bao giờ đụng tới thứ bạn tự gửi vào kênh hay bản sao lưu sổ.
 export async function partsBefore(time: number): Promise<{ id: number; size: number }[]> {
   const found: { id: number; size: number }[] = []

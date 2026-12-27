@@ -78,7 +78,7 @@ export function Sidebar({ folders, counts, current, used, trashed, openIds, onMo
 
   return (
     <nav className="sidebar" aria-label="Thư mục">
-      <p className="brand">edrive</p>
+      <p className="brand">ecloud</p>
       {link(0, '#/', 'Tất cả file', '', dropProps(0, onMove))}
       {link('recent', '#/recent', 'Gần đây', '')}
       {link('storage', '#/storage', 'Dung lượng', used > 0 ? formatSize(used) : '')}

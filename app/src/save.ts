@@ -41,7 +41,7 @@ export async function saveItems(items: Item[], all: Item[]): Promise<void> {
       return addDownload(first, await chooseSink(first.name, first.size, 'application/octet-stream'))
     }
     const entries = listEntries(items, all)
-    const name = `${items.length === 1 ? first.name : `edrive ${today()}`}.zip`
+    const name = `${items.length === 1 ? first.name : `ecloud ${today()}`}.zip`
     const size = entries.reduce((sum, e) => sum + e.item.size, 0)
     addZip(name, entries, await chooseSink(name, size, 'application/zip'))
   } catch (error) {

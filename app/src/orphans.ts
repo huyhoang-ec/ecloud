@@ -1,4 +1,4 @@
-// Tìm các đoạn rác trên Telegram: edrive đã gửi nhưng không file nào trong sổ dùng tới.
+// Tìm các đoạn rác trên Telegram: ecloud đã gửi nhưng không file nào trong sổ dùng tới.
 // Xoá trên Telegram là mất hẳn, nên chỉ chạy khi người dùng bấm và xác nhận.
 import { exportCatalog } from './catalog'
 import { partsBefore, removeMessages } from './telegram'

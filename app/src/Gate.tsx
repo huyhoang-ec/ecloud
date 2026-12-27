@@ -28,7 +28,7 @@ interface Form {
 type Ask = (form: Form) => Promise<Record<string, string>>
 
 const LOGIN = {
-  title: 'edrive',
+  title: 'ecloud',
   action: 'Đăng nhập',
   fields: [
     { name: 'email', label: 'Email', type: 'email', autoComplete: 'username' },
