@@ -1,5 +1,5 @@
 // Lọc danh sách theo loại, ngày gửi lên và dung lượng.
-import { KIND_NAMES, kindOf, type Item, type Kind } from './item'
+import { formatCount, KIND_NAMES, kindOf, type Item, type Kind } from './item'
 
 const MB = 1_000_000
 const DAYS = { today: 'Hôm nay', week: '7 ngày qua', month: '30 ngày qua', year: 'Năm nay' }
@@ -56,7 +56,6 @@ export function FilterBar({ filter, items, more, onChange }: Props) {
   const toggle = (kind: Kind) =>
     onChange({ ...filter, kinds: kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind] })
 
-  if (!more && present.length === 0) return null
 
   const pick = (key: 'date' | 'size', label: string, any: string, options: Record<string, string>) => (
     <select
@@ -74,11 +73,11 @@ export function FilterBar({ filter, items, more, onChange }: Props) {
     <div className="filters" role="group" aria-label="Bộ lọc">
       <div className="kinds" role="group" aria-label="Loại">
         <button aria-pressed={kinds.length === 0} onClick={() => onChange({ ...filter, kinds: [] })}>
-          Tất cả <span>{items.length.toLocaleString('vi-VN')}</span>
+          <b>Tất cả</b> <span>{formatCount(items.length)}</span>
         </button>
         {present.map((kind) => (
           <button key={kind} aria-pressed={kinds.includes(kind)} onClick={() => toggle(kind)}>
-            {KIND_NAMES[kind]} <span>{count(kind).toLocaleString('vi-VN')}</span>
+            <b>{KIND_NAMES[kind]}</b> <span>{formatCount(count(kind))}</span>
           </button>
         ))}
       </div>

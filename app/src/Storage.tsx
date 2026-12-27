@@ -1,4 +1,4 @@
-import { formatSize, KIND_NAMES, kindOf, totalSize, type Item, type Kind } from './item'
+import { formatCount, formatSize, KIND_NAMES, kindOf, totalSize, type Item, type Kind } from './item'
 
 // Đầu trang Dung lượng: tổng cộng, và từng loại file chiếm bao nhiêu.
 export function StorageSummary({ all, placed, onPick }: { all: Item[]; placed: Item[]; onPick: (kind: Kind) => void }) {
@@ -10,7 +10,7 @@ export function StorageSummary({ all, placed, onPick }: { all: Item[]; placed: I
   return (
     <section className="storage" aria-label="Dung lượng đã dùng">
       <p>
-        <strong>{formatSize(totalSize(files))}</strong> trên Telegram, {files.length} file
+        <strong>{formatSize(totalSize(files))}</strong> trên Telegram, {formatCount(files.length)} file
         {trashed > 0 && <span className="caption"> (thùng rác chiếm {formatSize(trashed)})</span>}
       </p>
       <ul>
@@ -19,7 +19,7 @@ export function StorageSummary({ all, placed, onPick }: { all: Item[]; placed: I
             <button title={`Chỉ xem ${KIND_NAMES[kind].toLowerCase()}`} onClick={() => onPick(kind)}>
               <span>{KIND_NAMES[kind]}</span>
               <strong>{formatSize(size)}</strong>
-              <span className="caption">{count} file</span>
+              <span className="caption">{formatCount(count)} file</span>
             </button>
           </li>
         ))}

@@ -6,18 +6,23 @@ export function isElsewhere(event: KeyboardEvent): boolean {
 }
 
 // Bấm phím này thì từ mục thứ `from` sang mục thứ mấy. null: không phải phím di chuyển.
-// `columns` là số mục trên một hàng. from = -1: chưa đứng ở mục nào, nên bắt đầu từ mục đầu tiên.
-export function nextIndex(key: string, from: number, count: number, columns: number): number | null {
-  const last = count - 1
-  const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }
+// `boxes` là chỗ của từng mục trên màn hình. from = -1: chưa đứng ở mục nào, nên bắt đầu từ mục đầu tiên.
+export function nextIndex(key: string, from: number, boxes: { left: number; top: number; width: number }[]): number | null {
+  const last = boxes.length - 1
   if (key === 'Home') return 0
   if (key === 'End') return last
-  const step = steps[key]
-  if (step === undefined) return null
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return null
   if (from < 0) return 0
-  const to = from + step
-  if (to < 0) return from
-  if (to <= last) return to
-  // Hàng cuối bị thiếu: còn hàng bên dưới thì xuống mục cuối cùng.
-  return Math.floor(from / columns) < Math.floor(last / columns) ? last : from
+  if (key === 'ArrowLeft') return Math.max(from - 1, 0)
+  if (key === 'ArrowRight') return Math.min(from + 1, last)
+
+  // Lên, xuống: sang hàng kế bên, lấy mục thẳng hàng nhất. Ô thư mục và ô file rộng khác nhau nên không đếm cột được.
+  const here = boxes[from]!
+  const down = key === 'ArrowDown'
+  const beyond = boxes.flatMap((b, i) => ((down ? b.top > here.top + 1 : b.top < here.top - 1) ? [i] : []))
+  if (beyond.length === 0) return from
+  const line = boxes[down ? beyond[0]! : beyond.at(-1)!]!.top
+  const middle = (b: typeof here) => b.left + b.width / 2
+  const away = (i: number) => Math.abs(middle(boxes[i]!) - middle(here))
+  return beyond.filter((i) => Math.abs(boxes[i]!.top - line) <= 1).reduce((a, b) => (away(b) < away(a) ? b : a))
 }

@@ -112,3 +112,34 @@ export function search(items: PlacedItem[], text: string): PlacedItem[] {
     .sort((a, b) => a.score - b.score || sortByName(a.item, b.item))
     .map((found) => found.item)
 }
+
+// Những đoạn của tên khớp với chữ đang tìm, để tô màu: [từ, đến) theo từng cặp.
+export function matches(name: string, text: string): [number, number][] {
+  // Bỏ dấu từng chữ và nhớ nó nằm ở đâu trong tên gốc.
+  let plain = ''
+  const at: number[] = []
+  for (let i = 0; i < name.length; i++) {
+    const bare = name[i]!.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
+    for (const c of bare) {
+      at.push(i)
+      plain += c
+    }
+  }
+  const find = (word: string): [number, number][] => {
+    if (word === '') return []
+    let i = plain.indexOf(word)
+    while (i > 0 && /[\p{L}\p{N}]/u.test(plain[i - 1]!)) i = plain.indexOf(word, i + 1) // ưu tiên chỗ bắt đầu một chữ
+    if (i < 0) i = plain.indexOf(word)
+    return i < 0 ? [] : [[at[i]!, at[i + word.length] ?? name.length]]
+  }
+  const whole = find(fold(text).replace(/\s+/g, ' '))
+  if (whole.length > 0) return whole
+
+  const joined: [number, number][] = []
+  for (const [from, to] of readTerms(text).flatMap((t) => find(t.plain)).sort((a, b) => a[0] - b[0])) {
+    const before = joined.at(-1)
+    if (before && name.slice(before[1], from).trim() === '') before[1] = Math.max(before[1], to) // liền nhau thì tô một mảng
+    else joined.push([from, to])
+  }
+  return joined
+}

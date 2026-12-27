@@ -109,7 +109,9 @@ export function formatSize(bytes: number): string {
   return `${bytes.toLocaleString('vi-VN', { maximumFractionDigits: i > 1 ? 1 : 0 })} ${units[i]}`
 }
 
-export const formatDate = (time: number) => new Date(time).toLocaleDateString('vi-VN')
+export const formatCount = (count: number) => count.toLocaleString('vi-VN')
+const byDate = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+export const formatDate = (time: number) => byDate.format(time)
 
 // Viết hoa chữ đầu của thông báo lỗi.
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -126,4 +128,33 @@ export function placeItems(items: Item[]): PlacedItem[] {
   }
   visit(0, [])
   return placed
+}
+
+// Mỗi thư mục có bao nhiêu file, kể cả trong các thư mục con.
+export function countFiles(items: Item[]): Map<number, number> {
+  const byParent = Map.groupBy(items, (i) => i.parentId)
+  const counts = new Map<number, number>()
+  const count = (id: number): number => {
+    const inside = (byParent.get(id) ?? []).filter((i) => i.deletedAt === null)
+    const total = inside.reduce((sum, i) => sum + (i.kind === 'file' ? 1 : count(i.id)), 0)
+    counts.set(id, total)
+    return total
+  }
+  count(0)
+  for (const i of items) if (i.kind === 'folder' && i.deletedAt !== null) count(i.id) // trong thùng rác
+  return counts
+}
+
+// 'Hôm nay', 'Hôm qua', '7 ngày qua', rồi theo từng tháng.
+export function byDay<T extends Item>(items: T[]): Map<string, T[]> {
+  const now = new Date()
+  const back = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime()
+  const [today, yesterday, week] = [back(0), back(1), back(7)]
+  return Map.groupBy(items, ({ createdAt }) => {
+    if (createdAt >= today) return 'Hôm nay'
+    if (createdAt >= yesterday) return 'Hôm qua'
+    if (createdAt >= week) return '7 ngày qua'
+    const day = new Date(createdAt)
+    return `Tháng ${day.getMonth() + 1}/${day.getFullYear()}`
+  })
 }

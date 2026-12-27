@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { backUpIfOld } from './backup'
 import * as catalog from './catalog'
 import { Details } from './Details'
@@ -8,11 +8,8 @@ import { FilterBar, filterItems, isFiltering, NO_FILTER, type Filter } from './F
 import { placeFound, readDrop, readPicked, type Found, type Placed } from './folders'
 import { leave } from './Gate'
 import { pickFiles } from './handles'
-import {
-  BackIcon, DownloadIcon, FilterIcon, FolderUpIcon, GridIcon, InfoIcon, ListIcon, MoveIcon, NewFolderIcon, RenameIcon, RestoreIcon,
-  SearchIcon, SelectAllIcon, TrashIcon, UploadIcon,
-} from './icons'
-import { contents, formatSize, placeItems, sortByName, totalSize, TRASH_DAYS, type Item, type Place } from './item'
+import { CloseIcon, GridIcon, ListIcon, MoreIcon, SearchIcon } from './icons'
+import { contents, countFiles, formatCount, formatSize, placeItems, sortByName, totalSize, TRASH_DAYS, type Item, type Place } from './item'
 import { Items } from './Items'
 import { isElsewhere } from './keys'
 import { Menu, type Choice } from './Menu'
@@ -21,7 +18,7 @@ import { Preview } from './Preview'
 import { saveItems } from './save'
 import { search } from './search'
 import { ShortcutDialog } from './Shortcuts'
-import { Sidebar } from './Sidebar'
+import { BackupStatus, Sidebar } from './Sidebar'
 import { StorageSummary } from './Storage'
 import { removeMessages } from './telegram'
 import { addUpload, isBusy, showUnfinished } from './transfers'
@@ -69,13 +66,14 @@ export function App() {
   const [filter, setFilter] = useState(NO_FILTER)
   const [selected, setSelected] = useState(new Set<number>())
   const [cut, setCut] = useState<number[]>([]) // đã cắt, đang chờ dán
-  const [menu, setMenu] = useState<{ x: number; y: number; items: Item[] } | null>(null) // items rỗng: bấm vào chỗ trống
+  const [menu, setMenu] = useState<{ x: number; y: number; items: Item[]; more?: boolean } | null>(null) // items rỗng: bấm vào chỗ trống, more: nút ba chấm
+  const [sheet, setSheet] = useState(false) // điện thoại: đang mở trang thư mục
   const [preview, setPreview] = useState<Item | null>(null)
   const [open, setOpen] = useState<Open>(null)
   const [message, setMessage] = useState<{ text: string; undo?: () => void } | null>(null)
   const [dropping, setDropping] = useState(false)
   const [layout, setLayout] = useSaved<'grid' | 'list'>('layout', 'grid')
-  const [sort, setSort] = useSaved<Sort>('sort', 'name')
+  const [sort, setSort] = useSaved<Sort>('order', 'date')
   const [filterBar, setFilterBar] = useSaved<'on' | 'off'>('filters', 'off')
   const [details, setDetails] = useSaved<'on' | 'off'>('details', 'off')
   const searchBox = useRef<HTMLInputElement>(null)
@@ -125,6 +123,7 @@ export function App() {
       setQuery('')
       setFilter(NO_FILTER)
       setSelected(new Set())
+      setSheet(false)
     }
     addEventListener('hashchange', change)
     return () => removeEventListener('hashchange', change)
@@ -134,6 +133,7 @@ export function App() {
 
   const placed = useMemo(() => placeItems(all ?? []), [all])
   const folders = useMemo(() => placed.filter((i) => i.kind === 'folder'), [placed])
+  const counts = useMemo(() => countFiles(all ?? []), [all])
   const searching = query.trim() !== ''
   const inTrash = place === 'trash' && !searching
   const filtering = isFiltering(filter) && !inTrash
@@ -155,17 +155,15 @@ export function App() {
     setMessage({ text: 'Thư mục này không còn trong kho' })
   }, [missing])
 
-  // Đang tìm thì luôn hiện các loại có trong kết quả, để bấm một cái là lọc được.
-  const showFilters = !inTrash && (filterBar === 'on' || searching)
 
   // Những mục hợp với ô tìm, ngày và dung lượng, chưa xét loại. Để đếm mỗi loại có bao nhiêu.
   const pool = useMemo(() => {
-    if (inTrash || !(showFilters || filtering || special)) return []
+    if (inTrash) return []
     const { date, size } = filter
     const from = searching ? placed : typeof place === 'number' ? contents(placed, place) : placed.filter((i) => i.kind === 'file')
     const found = filterItems(from, { ...NO_FILTER, date, size })
     return searching ? search(found, query) : found // cái sát nhất ở trên đầu
-  }, [placed, inTrash, showFilters, filtering, special, searching, query, filter.date, filter.size, place])
+  }, [placed, inTrash, searching, query, filter.date, filter.size, place])
 
   const shown = useMemo(() => {
     if (!all) return null
@@ -177,11 +175,16 @@ export function App() {
     }
     // Đang lọc thì tìm trong cả các thư mục con.
     const here = filtering ? ofKind() : placed.filter((i) => i.parentId === place)
-    return here.toSorted((a, b) => (a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : compare[sort](a, b) || sortByName(a, b)))
+    // Thư mục luôn đứng trước và xếp theo tên, để lần nào cũng ở đúng chỗ cũ.
+    return here.toSorted((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1
+      return a.kind === 'folder' ? sortByName(a, b) : compare[sort](a, b) || sortByName(a, b)
+    })
   }, [all, placed, pool, searching, filtering, filter.kinds, place, sort])
 
   const picked = (shown ?? []).filter((i) => selected.has(i.id))
   const pickedSize = picked.reduce((sum, i) => sum + i.size, 0)
+  const pickedName = picked.every((i) => i.kind === 'file') ? 'file' : picked.every((i) => i.kind === 'folder') ? 'thư mục' : 'mục'
   const files = (shown ?? []).filter((i) => i.kind === 'file')
   const allPicked = picked.length > 0 && picked.length === shown?.length
   const selectAll = () => setSelected(new Set(shown?.map((i) => i.id)))
@@ -209,8 +212,11 @@ export function App() {
     })
   }
 
+  // Đang tìm, hoặc đang ở Gần đây hay Dung lượng, thì không thấy ngay file mới, nên nói rõ nó vào đâu.
   function sendFiles(list: File[]) {
-    if (typeof place === 'number') for (const file of list) send(file, place)
+    const to = typeof place === 'number' ? place : 0
+    for (const file of list) send(file, to)
+    if (!canUpload && list.length > 0) setMessage({ text: `Đang gửi vào "${trail.at(-1)?.name ?? 'Tất cả file'}"` })
   }
 
   // Gửi những gì vừa thả vào trang, hoặc cả một thư mục. File có vẻ đã gửi rồi thì hỏi trước.
@@ -281,7 +287,7 @@ export function App() {
   const letters: Record<string, () => void> = {
     '?': () => setOpen({ kind: 'shortcuts' }),
     '/': () => searchBox.current?.select(),
-    u: () => { if (canUpload) filePicker.current?.click() },
+    u: () => { if (!inTrash) filePicker.current?.click() },
     n: () => { if (canUpload) setOpen({ kind: 'new-folder' }) },
     v: () => { if (!searching) setLayout(layout === 'grid' ? 'list' : 'grid') },
     l: () => toggleFilters(),
@@ -353,13 +359,13 @@ export function App() {
   function toggleFilters() {
     if (inTrash) return
     setFilterBar(filterBar === 'on' ? 'off' : 'on')
-    setFilter(NO_FILTER) // không để danh sách bị lọc mà không thấy bộ lọc đâu
+    setFilter({ ...NO_FILTER, kinds: filter.kinds }) // không để danh sách bị lọc mà không thấy bộ lọc đâu
   }
 
   function changeQuery(text: string) {
     setQuery(text)
     setSelected(new Set())
-    if (text.trim() === '' && filterBar === 'off') setFilter(NO_FILTER) // thanh lọc sắp ẩn đi
+    if (text.trim() === '' && filterBar === 'off') setFilter(NO_FILTER) // loại đã chọn là cho lần tìm vừa rồi
   }
 
   function changeFilter(next: Filter) {
@@ -396,6 +402,8 @@ export function App() {
     if (inTrash) return [{ label: 'Khôi phục', keys: 'R', run: () => void restore(ids).catch(fail) }, showDetails]
     return [
       ...(one ? [{ label: 'Mở', keys: 'Enter', run: () => openItem(one) }] : []),
+      // Màn hình cảm ứng không có Ctrl hay rê chuột. Mở menu là mục đã được chọn, đóng menu thì các ô tick hiện ra.
+      ...(one && matchMedia('(pointer: coarse)').matches ? [{ label: 'Chọn', run: () => {} }] : []),
       { label: 'Tải về', keys: 'D', run: () => download(items) },
       ...(one && mixed ? [{ label: 'Mở thư mục chứa', run: () => goTo(one.parentId) }] : []),
       null,
@@ -407,11 +415,26 @@ export function App() {
       { label: 'Bỏ vào thùng rác', keys: 'Delete', run: () => void trash(ids).catch(fail) },
     ]
   }
-  const parent = trail.length > 1 ? `#/folder/${trail.at(-2)!.id}` : '#/'
+
+  // Nút ba chấm trên cùng: như bấm chuột phải vào chỗ trống, thêm những việc chung của trang.
+  const moreChoices = (): (Choice | null)[] => [
+    ...choices([]),
+    ...(inTrash || !mixed
+      ? [{ label: layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới', keys: 'V', run: () => setLayout(layout === 'grid' ? 'list' : 'grid') }]
+      : []),
+    ...(inTrash ? [] : [{ label: filterBar === 'on' ? 'Ẩn lọc theo ngày, dung lượng' : 'Lọc theo ngày, dung lượng', keys: 'L', run: toggleFilters }]),
+    null,
+    { label: 'Phím tắt', keys: '?', run: () => setOpen({ kind: 'shortcuts' }) },
+    { label: 'Đăng xuất', run: () => setOpen({ kind: 'leave' }) },
+  ]
+
+  const uploadButton = (
+    <button className="primary upload" title="Gửi file lên (U)" onClick={() => filePicker.current?.click()}>Gửi lên</button>
+  )
 
   return (
     <div
-      className={details === 'on' ? 'app with-details' : 'app'}
+      className={['app', details === 'on' && 'with-details', sheet && 'sheet'].filter(Boolean).join(' ')}
       onDragOver={(e: DragEvent) => {
         if (!isFileDrag(e)) return
         e.preventDefault()
@@ -428,105 +451,26 @@ export function App() {
       <Sidebar
         folders={folders}
         current={searching ? -1 : place}
+        counts={counts}
         used={totalSize(all ?? [])}
+        trashed={(all ?? []).filter((i) => i.deletedAt !== null).length}
         openIds={trail.map((t) => t.id)}
         onMove={dropTo}
-        onShortcuts={() => setOpen({ kind: 'shortcuts' })}
-        onLogout={() => setOpen({ kind: 'leave' })}
       />
+      <div className="foot">
+        <TransferPanel onPick={sendAgain} />
+        <BackupStatus />
+      </div>
 
       <main>
         <header className="toolbar">
-          {trail.length > 0 && !searching && <a className="tool" href={parent} aria-label="Lên trên" title="Lên trên"><BackIcon /></a>}
-          <h1>{title}</h1>
-
-          <div className="tools">
-            {inTrash && <button className="plain" onClick={() => setOpen({ kind: 'orphans' })}>Dọn đoạn rác</button>}
-            {picked.length > 0 && inTrash && (
-              <button className="tool" title="Khôi phục (R)" aria-label="Khôi phục" onClick={() => restore(picked.map((i) => i.id)).catch(fail)}><RestoreIcon /></button>
-            )}
-            {picked.length > 0 && !inTrash && (
-              <>
-                <button className="tool" title="Tải về (D)" aria-label="Tải về" onClick={() => download(picked)}><DownloadIcon /></button>
-                {picked.length === 1 && (
-                  <button className="tool" title="Đổi tên (F2)" aria-label="Đổi tên" onClick={() => setOpen({ kind: 'rename', item: picked[0]! })}><RenameIcon /></button>
-                )}
-                <button className="tool" title="Chuyển tới thư mục khác (M)" aria-label="Chuyển tới thư mục khác" onClick={() => setOpen({ kind: 'move', items: picked })}><MoveIcon /></button>
-                <button className="tool" title="Bỏ vào thùng rác (Delete)" aria-label="Bỏ vào thùng rác" onClick={() => trash(picked.map((i) => i.id)).catch(fail)}><TrashIcon /></button>
-                <span className="divider" />
-              </>
-            )}
-            {canPaste && <button className="plain paste" title="Dán (Ctrl+V)" onClick={() => paste().catch(fail)}>Dán {count(cut)}</button>}
-            {shown && shown.length > 0 && (
-              <button
-                className="plain select-all"
-                title={allPicked ? 'Bỏ chọn tất cả (Esc)' : 'Chọn tất cả (Ctrl+A)'}
-                aria-label={allPicked ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
-                onClick={() => (allPicked ? setSelected(new Set()) : selectAll())}
-              >
-                <SelectAllIcon />
-                <span>{allPicked ? 'Bỏ chọn' : 'Chọn tất cả'}</span>
-              </button>
-            )}
-            {canUpload && (
-              <>
-                <button className="tool" title="Thư mục mới (N)" aria-label="Thư mục mới" onClick={() => setOpen({ kind: 'new-folder' })}><NewFolderIcon /></button>
-                <button className="tool" title="Gửi file lên (U)" aria-label="Gửi file lên" onClick={() => filePicker.current?.click()}><UploadIcon /></button>
-                <button className="tool" title="Gửi cả thư mục lên" aria-label="Gửi cả thư mục lên" onClick={() => folderPicker.current?.click()}><FolderUpIcon /></button>
-                <input
-                  ref={folderPicker}
-                  type="file"
-                  webkitdirectory=""
-                  hidden
-                  aria-label="Chọn thư mục"
-                  onChange={(e) => {
-                    sendFound(readPicked([...(e.target.files ?? [])])).catch(fail)
-                    e.target.value = ''
-                  }}
-                />
-                <input
-                  ref={filePicker}
-                  type="file"
-                  multiple
-                  hidden
-                  onClick={(e) => pickFiles(e, sendFiles)}
-                  onChange={(e) => {
-                    sendFiles([...(e.target.files ?? [])])
-                    e.target.value = ''
-                  }}
-                />
-              </>
-            )}
-            {!inTrash && (
-              <button className={filtering ? 'tool on' : 'tool'} title="Bộ lọc (L)" aria-label="Bộ lọc" aria-pressed={filterBar === 'on'} onClick={toggleFilters}><FilterIcon /></button>
-            )}
-            {(inTrash || !mixed) && (
-              <button
-                className="tool"
-                title={layout === 'grid' ? 'Xem dạng danh sách (V)' : 'Xem dạng lưới (V)'}
-                aria-label={layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới'}
-                onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
-              >
-                {layout === 'grid' ? <ListIcon /> : <GridIcon />}
-              </button>
-            )}
-            <button className="tool" title="Chi tiết (I)" aria-label="Chi tiết" aria-pressed={details === 'on'} onClick={() => setDetails(details === 'on' ? 'off' : 'on')}><InfoIcon /></button>
-            {canUpload && (
-              <select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-                <option value="name">Theo tên</option>
-                <option value="date">Mới nhất</option>
-                <option value="size">Lớn nhất</option>
-              </select>
-            )}
-          </div>
-
           <label className="search" title="Tìm trong kho (/)">
             <SearchIcon />
             <input
               ref={searchBox}
               type="search"
               aria-label="Tìm trong toàn bộ kho"
-              placeholder="Tìm trong kho"
+              placeholder={all ? `Tìm trong ${formatCount(counts.get(0) ?? 0)} file` : 'Tìm trong kho'}
               value={query}
               onChange={(e) => changeQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -535,25 +479,106 @@ export function App() {
               }}
             />
           </label>
+          {query !== '' && (
+            <button className="tool" title="Xoá ô tìm (Esc)" aria-label="Xoá ô tìm" onClick={() => { changeQuery(''); searchBox.current?.focus() }}><CloseIcon /></button>
+          )}
+          {(inTrash || !mixed) && (
+            <button
+              className="tool layout"
+              title={layout === 'grid' ? 'Xem dạng danh sách (V)' : 'Xem dạng lưới (V)'}
+              aria-label={layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới'}
+              onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
+            >
+              {layout === 'grid' ? <ListIcon /> : <GridIcon />}
+            </button>
+          )}
+          <button
+            className="tool"
+            title="Thao tác khác"
+            aria-label="Thao tác khác"
+            onClick={(e) => {
+              const { right, bottom } = e.currentTarget.getBoundingClientRect()
+              setMenu({ x: right - 270, y: bottom + 4, items: [], more: true })
+            }}
+          >
+            <MoreIcon />
+          </button>
+          {!inTrash && uploadButton}
+          <input
+            ref={folderPicker}
+            type="file"
+            webkitdirectory=""
+            hidden
+            aria-label="Chọn thư mục"
+            onChange={(e) => {
+              sendFound(readPicked([...(e.target.files ?? [])])).catch(fail)
+              e.target.value = ''
+            }}
+          />
+          <input
+            ref={filePicker}
+            type="file"
+            multiple
+            hidden
+            onClick={(e) => pickFiles(e, sendFiles)}
+            onChange={(e) => {
+              sendFiles([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
         </header>
 
-        {showFilters && <FilterBar filter={filter} items={pool} more={filterBar === 'on'} onChange={changeFilter} />}
+        {/* Chọn file thì hàng lệnh nằm đè lên hàng lọc, nên danh sách bên dưới không bị xô xuống giữa hai lần bấm. */}
+        <div className="bar">
+          <div className="flow" inert={picked.length > 0}>
+            {inTrash ? (
+              <p className="caption">Mục bỏ vào đây được giữ {TRASH_DAYS} ngày rồi tự xoá hẳn.</p>
+            ) : (
+              <FilterBar filter={filter} items={pool} more={filterBar === 'on'} onChange={changeFilter} />
+            )}
+            {inTrash && <button className="text end" onClick={() => setOpen({ kind: 'orphans' })}>Dọn đoạn rác</button>}
+            {canPaste && <button className="text paste" title="Dán (Ctrl+V)" onClick={() => paste().catch(fail)}>Dán {count(cut)}</button>}
+            {canUpload && (
+              <select className="end" aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                <option value="date">Mới nhất</option>
+                <option value="name">Theo tên</option>
+                <option value="size">Lớn nhất</option>
+              </select>
+            )}
+            {searching && <span className="end">Sát nhất</span>}
+          </div>
+          {picked.length > 0 && (
+            <div className="commands" role="toolbar" aria-label="Với mục đang chọn">
+              <strong>{formatCount(picked.length)} {pickedName} đã chọn</strong>
+              {inTrash ? (
+                <button title="Khôi phục (R)" onClick={() => restore(picked.map((i) => i.id)).catch(fail)}>Khôi phục</button>
+              ) : (
+                <>
+                  <button title="Tải về (D)" onClick={() => download(picked)}>Tải về</button>
+                  {picked.length === 1 && <button title="Đổi tên (F2)" onClick={() => setOpen({ kind: 'rename', item: picked[0]! })}>Đổi tên</button>}
+                  <button title="Chuyển tới thư mục khác (M)" aria-label="Chuyển tới thư mục khác" onClick={() => setOpen({ kind: 'move', items: picked })}>Chuyển</button>
+                  <button title="Bỏ vào thùng rác (Delete)" onClick={() => trash(picked.map((i) => i.id)).catch(fail)}>Bỏ vào thùng rác</button>
+                </>
+              )}
+              <span className="end">
+                {!allPicked && <button title="Chọn tất cả (Ctrl+A)" onClick={selectAll}>Chọn tất cả</button>}
+                <button title="Bỏ chọn (Esc)" onClick={() => setSelected(new Set())}>Bỏ chọn</button>
+              </span>
+            </div>
+          )}
+        </div>
 
-        {trail.length > 1 && !searching && (
-          <nav className="crumbs" aria-label="Đường dẫn">
-            <a href="#/" {...dropProps(0, dropTo)}>Tất cả file</a>
-            <i aria-hidden="true">›</i>
-            {trail.slice(0, -1).map((t) => (
-              <Fragment key={t.id}>
-                <a href={`#/folder/${t.id}`} {...dropProps(t.id, dropTo)}>{t.name}</a>
-                <i aria-hidden="true">›</i>
-              </Fragment>
-            ))}
-            <span aria-current="page">{title}</span>
-          </nav>
-        )}
+        <div className={place === 0 || searching ? 'place quiet' : 'place'}>
+          {trail.length > 0 && !searching && (
+            <nav className="crumbs" aria-label="Đường dẫn">
+              <a href="#/" {...dropProps(0, dropTo)}>Tất cả file</a>
+              {trail.slice(0, -1).map((t) => <a key={t.id} href={`#/folder/${t.id}`} {...dropProps(t.id, dropTo)}>{t.name}</a>)}
+            </nav>
+          )}
+          <h1>{title}</h1>
+        </div>
 
-        <PickArea selected={selected} onSelect={setSelected} onMenu={(x, y) => { setSelected(new Set()); setMenu({ x, y, items: [] }) }}>
+        <PickArea key={searching ? 'search' : place} selected={selected} onSelect={setSelected} onMenu={(x, y) => { setSelected(new Set()); setMenu({ x, y, items: [] }) }}>
           {place === 'storage' && !searching && !filtering && all && (
             <StorageSummary all={all} placed={placed} onPick={(kind) => { setFilterBar('on'); changeFilter({ ...NO_FILTER, kinds: [kind] }) }} />
           )}
@@ -561,6 +586,9 @@ export function App() {
             <Items
               items={shown}
               showPath={mixed}
+              query={searching ? query : ''}
+              counts={counts}
+              days={sort === 'date' && !mixed && !inTrash}
               layout={mixed && !inTrash ? 'list' : layout}
               selected={selected}
               cut={new Set(cut)}
@@ -590,7 +618,7 @@ export function App() {
           )}
         </PickArea>
 
-        <footer className="status">
+        <footer className={shown === null || (shown.length === LIMIT && mixed) ? 'status' : 'status quiet'} role="status">
           {shown === null
             ? 'Đang đọc sổ…'
             : picked.length > 0
@@ -616,14 +644,19 @@ export function App() {
           x={menu.x}
           y={menu.y}
           label={menu.items.length === 0 ? title : menu.items.length === 1 ? menu.items[0]!.name : count(menu.items.map((i) => i.id))}
-          choices={choices(menu.items)}
+          choices={menu.more ? moreChoices() : choices(menu.items)}
           onClose={() => setMenu(null)}
         />
       )}
 
       {dropping && <div className="dropzone"><p>Thả để gửi vào "{title}"</p></div>}
 
-      <TransferPanel onPick={sendAgain} />
+      <nav className="tabs" aria-label="Điều hướng">
+        <a href="#/" aria-current={!sheet && !searching && place === 0 ? 'page' : undefined} onClick={() => { setSheet(false); goTo(0) }}><span>Tất cả</span></a>
+        <button aria-pressed={sheet} onClick={() => setSheet(!sheet)}><span>Thư mục</span></button>
+        <a href="#/recent" aria-current={!sheet && !searching && place === 'recent' ? 'page' : undefined} onClick={() => { setSheet(false); changeQuery('') }}><span>Gần đây</span></a>
+        {uploadButton}
+      </nav>
 
       <div className="toast" role="status">
         {message && (

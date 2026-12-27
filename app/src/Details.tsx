@@ -37,7 +37,7 @@ export function Details({ picked, all, title, folderId, onClose }: {
   if (one) {
     rows.push([one.kind === 'file' ? 'Gửi lên lúc' : 'Tạo lúc', fullDate(one.createdAt)])
     if (one.deletedAt !== null) rows.push(['Thùng rác', `còn ${daysLeft(one)} ngày`])
-    else if (one.path) rows.push(['Nằm trong', <a href={`#/${one.parentId === 0 ? '' : `folder/${one.parentId}`}`}>{['Tất cả file', ...one.path].join(' › ')}</a>])
+    else if (one.path) rows.push(['Nằm trong', <a href={`#/${one.parentId === 0 ? '' : `folder/${one.parentId}`}`}>{['Tất cả file', ...one.path].join(' / ')}</a>])
     if (one.kind === 'file') rows.push(['Mã hoá', one.encrypted ? 'Có' : 'Chưa, file gửi lên trước khi có mã hoá'])
   }
 

@@ -11,6 +11,7 @@ function lockdown(supabaseUrl: string): Plugin {
     "script-src 'self' 'wasm-unsafe-eval'", // wasm: phần mã hoá của Telegram
     "style-src 'self'",
     "img-src 'self' blob: data:",
+    "font-src 'self'", // phông chữ nằm sẵn trong trang, không tải từ nơi khác
     "media-src 'self' blob:", // video: phát từ kho, và lấy khung hình của file sắp gửi
     "frame-src blob:", // PDF: khung xem của chính trình duyệt, dữ liệu do trang này giải mã
     "worker-src 'self'",

@@ -29,25 +29,39 @@ function status(t: Transfer, online: boolean): string {
   ].filter(Boolean).join(' · ')
 }
 
-function title(transfers: Transfer[], folded: boolean): string {
+function title(transfers: Transfer[]): string {
   const active = transfers.filter(isActive)
   const unfinished = transfers.filter((t) => t.resume).length
-  if (active.length > 0 && folded) {
-    const sum = (of: 'done' | 'size') => active.reduce((total, t) => total + t[of], 0)
-    return `Còn ${active.length} file · ${percent(sum('done'), sum('size'))}`
+  if (active.length > 0) {
+    const ways = [active.some((t) => t.direction === 'up') && 'gửi', active.some((t) => t.direction === 'down') && 'tải']
+    return `Đang ${ways.filter(Boolean).join(', ')} ${active.length} file`
   }
-  if (active.length > 0) return `Còn ${active.length} file, đừng đóng tab này`
   return unfinished > 0 ? `${unfinished} file chưa xong` : 'Đã xong'
 }
+
+// Tính chung cho cả lượt: những file đang chạy, đang chờ, và đã xong kể từ khi lượt này bắt đầu.
+function overall(transfers: Transfer[], before: Set<Transfer['key']>) {
+  const active = transfers.filter(isActive)
+  const finished = transfers.filter((t) => t.state === 'finished' && !before.has(t.key))
+  const size = totalOf(active, (t) => t.size) + totalOf(finished, (t) => t.size)
+  const done = totalOf(active, (t) => t.done) + totalOf(finished, (t) => t.size)
+  const speed = totalOf(active, (t) => (t.left ? (t.size - t.done) / t.left : 0)) // byte mỗi giây
+  return { size, done, left: speed > 0 ? (size - done) / speed : undefined }
+}
+const totalOf = (list: Transfer[], value: (t: Transfer) => number) => list.reduce((sum, t) => sum + value(t), 0)
 
 // onPick: người dùng đã chọn lại file cho một lần gửi dở.
 export function TransferPanel({ onPick }: { onPick: (upload: Unfinished, file: File) => void }) {
   const transfers = useTransfers()
   const online = useOnline()
-  const [folded, setFolded] = useState(false)
+  const [choice, setChoice] = useState<boolean>() // người dùng đã tự mở hay thu gọn chưa
+  const before = useRef(new Set<Transfer['key']>()) // các file đã xong từ những lượt trước
   const picker = useRef<HTMLInputElement>(null)
   const picking = useRef<Unfinished>(undefined)
-  if (transfers.length === 0) return null
+  if (transfers.length === 0) {
+    if (choice !== undefined) setChoice(undefined) // lượt sau lại bắt đầu gọn
+    return null
+  }
 
   // Có vé thì mở lại đúng file cũ. Không có thì nhờ người dùng chọn lại.
   function sendAgain(t: Transfer) {
@@ -66,19 +80,24 @@ export function TransferPanel({ onPick }: { onPick: (upload: Unfinished, file: F
 
   const active = transfers.some(isActive)
   const paused = transfers.some((t) => t.state === 'paused')
+  // Bình thường chỉ hiện dòng tóm tắt. Có file cần người dùng xử lý thì tự mở ra, và để yên tới khi người dùng thu gọn.
+  if (choice === undefined && transfers.some((t) => t.resume || t.state === 'failed')) setChoice(false)
+  const folded = choice ?? true
+  if (!active) before.current = new Set(transfers.map((t) => t.key))
+  const { size, done, left } = overall(transfers, before.current)
 
   return (
     <section className="transfers" aria-label="Gửi và tải">
       <header>
-        <h2>{title(transfers, folded)}</h2>
+        <h2>{title(transfers)}</h2>
         {active && <button className="tool" aria-label="Tạm dừng tất cả" title="Tạm dừng tất cả" onClick={pauseAll}><PauseIcon /></button>}
         {!active && paused && <button className="tool" aria-label="Chạy tiếp tất cả" title="Chạy tiếp tất cả" onClick={resumeAll}><PlayIcon /></button>}
         <button
           className={folded ? 'tool unfold' : 'tool'}
           aria-label={folded ? 'Mở rộng bảng' : 'Thu gọn bảng'}
-          title={folded ? 'Mở rộng' : 'Thu gọn'}
+          title={folded ? 'Xem từng file' : 'Thu gọn'}
           aria-expanded={!folded}
-          onClick={() => setFolded(!folded)}
+          onClick={() => setChoice(!folded)}
         >
           <FoldIcon />
         </button>
@@ -86,6 +105,16 @@ export function TransferPanel({ onPick }: { onPick: (upload: Unfinished, file: F
           <button className="tool" aria-label="Đóng" title="Đóng" onClick={clearFinished}><CloseIcon /></button>
         )}
       </header>
+      {active && (
+        <>
+          <progress max={Math.max(size, 1)} value={done} aria-label="Tất cả" />
+          <p className="caption">
+            {online ? [percent(done, size), left !== undefined && timeLeft(left)].filter(Boolean).join(', ') : 'Mất mạng, có mạng sẽ chạy tiếp'}
+            <br />
+            Đừng đóng tab này
+          </p>
+        </>
+      )}
       <ul hidden={folded}>
         {transfers.map((t) => (
           <li key={t.key}>
