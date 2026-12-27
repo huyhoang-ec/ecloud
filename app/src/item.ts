@@ -95,6 +95,16 @@ export function contents<T extends Item>(items: T[], folderId: number): T[] {
   return inside(folderId)
 }
 
+// Thư mục con đứng ngay sau thư mục chứa nó.
+export const sortByPath = (a: PlacedItem, b: PlacedItem) => {
+  const [x, y] = [[...a.path, a.name], [...b.path, b.name]]
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const order = byName.compare(x[i]!, y[i]!)
+    if (order !== 0) return order
+  }
+  return x.length - y.length
+}
+
 // Tạo bộ so sánh một lần rồi dùng lại, nhanh hơn localeCompare khoảng 15 lần.
 const byName = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' })
 export const sortByName = (a: Item, b: Item) => byName.compare(a.name, b.name)
@@ -110,8 +120,17 @@ export function formatSize(bytes: number): string {
 }
 
 export const formatCount = (count: number) => count.toLocaleString('vi-VN')
+const byTime = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' })
 const byDate = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
 export const formatDate = (time: number) => byDate.format(time)
+
+// 'Hôm nay, 08:15', 'Hôm qua, 21:40', hoặc '09/12/2026, 08:15'.
+export function formatMoment(time: number): string {
+  const now = new Date()
+  const back = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime()
+  const day = time >= back(0) ? 'Hôm nay' : time >= back(1) ? 'Hôm qua' : formatDate(time)
+  return `${day}, ${byTime.format(time)}`
+}
 
 // Viết hoa chữ đầu của thông báo lỗi.
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

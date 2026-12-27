@@ -8,7 +8,7 @@ import { FilterBar, filterItems, isFiltering, NO_FILTER, type Filter } from './F
 import { placeFound, readDrop, readPicked, type Found, type Placed } from './folders'
 import { leave } from './Gate'
 import { pickFiles } from './handles'
-import { CloseIcon, GridIcon, ListIcon, MoreIcon, SearchIcon } from './icons'
+import { GridIcon, ListIcon, MoreIcon } from './icons'
 import { contents, countFiles, formatCount, formatSize, placeItems, sortByName, totalSize, TRASH_DAYS, type Item, type Place } from './item'
 import { Items } from './Items'
 import { isElsewhere } from './keys'
@@ -17,6 +17,7 @@ import { PickArea } from './PickArea'
 import { Preview } from './Preview'
 import { saveItems } from './save'
 import { search } from './search'
+import { SearchBar } from './SearchBar'
 import { ShortcutDialog } from './Shortcuts'
 import { BackupStatus, Sidebar } from './Sidebar'
 import { StorageSummary } from './Storage'
@@ -74,7 +75,7 @@ export function App() {
   const [dropping, setDropping] = useState(false)
   const [layout, setLayout] = useSaved<'grid' | 'list'>('layout', 'grid')
   const [sort, setSort] = useSaved<Sort>('order', 'date')
-  const [filterBar, setFilterBar] = useSaved<'on' | 'off'>('filters', 'off')
+  const [advanced, setAdvanced] = useState(false) // đang mở bảng tìm nâng cao
   const [details, setDetails] = useSaved<'on' | 'off'>('details', 'off')
   const searchBox = useRef<HTMLInputElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
@@ -134,7 +135,7 @@ export function App() {
   const placed = useMemo(() => placeItems(all ?? []), [all])
   const folders = useMemo(() => placed.filter((i) => i.kind === 'folder'), [placed])
   const counts = useMemo(() => countFiles(all ?? []), [all])
-  const searching = query.trim() !== ''
+  const searching = query.trim() !== '' || filter.folder !== null
   const inTrash = place === 'trash' && !searching
   const filtering = isFiltering(filter) && !inTrash
   const special = place === 'recent' || place === 'storage' // danh sách gom file từ mọi thư mục
@@ -160,27 +161,29 @@ export function App() {
   const pool = useMemo(() => {
     if (inTrash) return []
     const { date, size } = filter
-    const from = searching ? placed : typeof place === 'number' ? contents(placed, place) : placed.filter((i) => i.kind === 'file')
+    const from = searching ? contents(placed, filter.folder ?? 0) : typeof place === 'number' ? contents(placed, place) : placed.filter((i) => i.kind === 'file')
     const found = filterItems(from, { ...NO_FILTER, date, size })
-    return searching ? search(found, query) : found // cái sát nhất ở trên đầu
-  }, [placed, inTrash, searching, query, filter.date, filter.size, place])
+    if (query.trim() !== '') return search(found, query) // cái sát nhất ở trên đầu
+    return searching ? found.toSorted(compare.date) : found
+  }, [placed, inTrash, searching, query, filter.date, filter.size, filter.folder, place])
+
+  const matching = useMemo(() => filterItems(pool, { ...NO_FILTER, kinds: filter.kinds }), [pool, filter.kinds])
 
   const shown = useMemo(() => {
     if (!all) return null
-    const ofKind = () => filterItems(pool, { ...NO_FILTER, kinds: filter.kinds })
-    if (searching) return ofKind().slice(0, LIMIT)
+    if (searching) return matching.slice(0, LIMIT)
     if (place === 'trash') return all.filter((i) => i.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!)
     if (place === 'recent' || place === 'storage') {
-      return ofKind().toSorted(compare[place === 'recent' ? 'date' : 'size']).slice(0, LIMIT)
+      return matching.toSorted(compare[place === 'recent' ? 'date' : 'size']).slice(0, LIMIT)
     }
     // Đang lọc thì tìm trong cả các thư mục con.
-    const here = filtering ? ofKind() : placed.filter((i) => i.parentId === place)
+    const here = filtering ? matching : placed.filter((i) => i.parentId === place)
     // Thư mục luôn đứng trước và xếp theo tên, để lần nào cũng ở đúng chỗ cũ.
     return here.toSorted((a, b) => {
       if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1
       return a.kind === 'folder' ? sortByName(a, b) : compare[sort](a, b) || sortByName(a, b)
     })
-  }, [all, placed, pool, searching, filtering, filter.kinds, place, sort])
+  }, [all, placed, matching, searching, filtering, place, sort])
 
   const picked = (shown ?? []).filter((i) => selected.has(i.id))
   const pickedSize = picked.reduce((sum, i) => sum + i.size, 0)
@@ -290,7 +293,7 @@ export function App() {
     u: () => { if (!inTrash) filePicker.current?.click() },
     n: () => { if (canUpload) setOpen({ kind: 'new-folder' }) },
     v: () => { if (!searching) setLayout(layout === 'grid' ? 'list' : 'grid') },
-    l: () => toggleFilters(),
+    l: () => { if (!inTrash) setAdvanced(!advanced) },
     i: () => setDetails(details === 'on' ? 'off' : 'on'),
     d: () => { if (!inTrash && picked.length > 0) download(picked) },
     m: () => { if (!inTrash && picked.length > 0) setOpen({ kind: 'move', items: picked }) },
@@ -356,16 +359,16 @@ export function App() {
   const names = { trash: 'Thùng rác', recent: 'Gần đây', storage: 'Dung lượng' }
   const title = searching ? 'Kết quả tìm kiếm' : typeof place === 'string' ? names[place] : trail.at(-1)?.name ?? 'Tất cả file'
 
-  function toggleFilters() {
-    if (inTrash) return
-    setFilterBar(filterBar === 'on' ? 'off' : 'on')
-    setFilter({ ...NO_FILTER, kinds: filter.kinds }) // không để danh sách bị lọc mà không thấy bộ lọc đâu
-  }
-
   function changeQuery(text: string) {
     setQuery(text)
     setSelected(new Set())
-    if (text.trim() === '' && filterBar === 'off') setFilter(NO_FILTER) // loại đã chọn là cho lần tìm vừa rồi
+    // Loại đã chọn là cho lần tìm vừa rồi. Còn đang tìm nâng cao thì giữ các điều kiện, để gõ từ khác.
+    if (text.trim() === '' && isFiltering(filter) && !isFiltering({ ...filter, kinds: [] })) setFilter(NO_FILTER)
+  }
+
+  function clearSearch() {
+    setQuery('')
+    changeFilter(NO_FILTER)
   }
 
   function changeFilter(next: Filter) {
@@ -422,7 +425,7 @@ export function App() {
     ...(inTrash || !mixed
       ? [{ label: layout === 'grid' ? 'Xem dạng danh sách' : 'Xem dạng lưới', keys: 'V', run: () => setLayout(layout === 'grid' ? 'list' : 'grid') }]
       : []),
-    ...(inTrash ? [] : [{ label: filterBar === 'on' ? 'Ẩn lọc theo ngày, dung lượng' : 'Lọc theo ngày, dung lượng', keys: 'L', run: toggleFilters }]),
+    ...(inTrash ? [] : [{ label: 'Tìm nâng cao', keys: 'L', run: () => setAdvanced(true) }]),
     null,
     { label: 'Phím tắt', keys: '?', run: () => setOpen({ kind: 'shortcuts' }) },
     { label: 'Đăng xuất', run: () => setOpen({ kind: 'leave' }) },
@@ -456,6 +459,7 @@ export function App() {
         trashed={(all ?? []).filter((i) => i.deletedAt !== null).length}
         openIds={trail.map((t) => t.id)}
         onMove={dropTo}
+        onGo={() => { setSheet(false); clearSearch() }}
       />
       <div className="foot">
         <TransferPanel onPick={sendAgain} />
@@ -464,24 +468,22 @@ export function App() {
 
       <main>
         <header className="toolbar">
-          <label className="search" title="Tìm trong kho (/)">
-            <SearchIcon />
-            <input
-              ref={searchBox}
-              type="search"
-              aria-label="Tìm trong toàn bộ kho"
-              placeholder={all ? `Tìm trong ${formatCount(counts.get(0) ?? 0)} file` : 'Tìm trong kho'}
-              value={query}
-              onChange={(e) => changeQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') changeQuery('')
-                if (e.key === 'Enter' && searching && shown?.[0]) openItem(shown[0])
-              }}
-            />
-          </label>
-          {query !== '' && (
-            <button className="tool" title="Xoá ô tìm (Esc)" aria-label="Xoá ô tìm" onClick={() => { changeQuery(''); searchBox.current?.focus() }}><CloseIcon /></button>
-          )}
+          <SearchBar
+            box={searchBox}
+            query={query}
+            placeholder={all ? `Tìm trong ${formatCount(counts.get(0) ?? 0)} file` : 'Tìm trong kho'}
+            filter={filter}
+            folders={folders}
+            scope={filter.folder ?? (searching || typeof place !== 'number' ? 0 : place)}
+            found={searching || filtering ? matching.length : null}
+            open={advanced}
+            advanced={!inTrash}
+            onOpen={setAdvanced}
+            onQuery={changeQuery}
+            onFilter={changeFilter}
+            onClear={clearSearch}
+            onEnter={() => { if (searching && shown?.[0]) openItem(shown[0]) }}
+          />
           {(inTrash || !mixed) && (
             <button
               className="tool layout"
@@ -534,7 +536,7 @@ export function App() {
             {inTrash ? (
               <p className="caption">Mục bỏ vào đây được giữ {TRASH_DAYS} ngày rồi tự xoá hẳn.</p>
             ) : (
-              <FilterBar filter={filter} items={pool} more={filterBar === 'on'} onChange={changeFilter} />
+              <FilterBar filter={filter} items={pool} folderName={folders.find((f) => f.id === filter.folder)?.name ?? ''} onChange={changeFilter} />
             )}
             {inTrash && <button className="text end" onClick={() => setOpen({ kind: 'orphans' })}>Dọn đoạn rác</button>}
             {canPaste && <button className="text paste" title="Dán (Ctrl+V)" onClick={() => paste().catch(fail)}>Dán {count(cut)}</button>}
@@ -545,7 +547,7 @@ export function App() {
                 <option value="size">Lớn nhất</option>
               </select>
             )}
-            {searching && <span className="end">Sát nhất</span>}
+            {searching && <span className="end">{query.trim() === '' ? 'Mới nhất' : 'Sát nhất'}</span>}
           </div>
           {picked.length > 0 && (
             <div className="commands" role="toolbar" aria-label="Với mục đang chọn">
@@ -580,7 +582,7 @@ export function App() {
 
         <PickArea key={searching ? 'search' : place} selected={selected} onSelect={setSelected} onMenu={(x, y) => { setSelected(new Set()); setMenu({ x, y, items: [] }) }}>
           {place === 'storage' && !searching && !filtering && all && (
-            <StorageSummary all={all} placed={placed} onPick={(kind) => { setFilterBar('on'); changeFilter({ ...NO_FILTER, kinds: [kind] }) }} />
+            <StorageSummary all={all} placed={placed} onPick={(kind) => changeFilter({ ...NO_FILTER, kinds: [kind] })} />
           )}
           {shown && shown.length > 0 && (
             <Items
@@ -600,7 +602,7 @@ export function App() {
           )}
           {shown?.length === 0 && (
             <div className="empty">
-              {searching ? (
+              {query.trim() !== '' ? (
                 <p>Không tìm thấy "{query.trim()}"{filtering && ' với bộ lọc đang chọn'}</p>
               ) : filtering ? (
                 <p>Không có mục nào khớp với bộ lọc.</p>
@@ -623,7 +625,7 @@ export function App() {
             ? 'Đang đọc sổ…'
             : picked.length > 0
               ? `Đã chọn ${count(picked.map((i) => i.id))}${pickedSize > 0 ? ', ' + formatSize(pickedSize) : ''}`
-              : shown.length === LIMIT && searching ? `${LIMIT} kết quả sát nhất`
+              : shown.length === LIMIT && searching ? `${LIMIT} kết quả ${query.trim() === '' ? 'mới' : 'sát'} nhất`
               : shown.length === LIMIT && special ? `${LIMIT} file ${place === 'recent' ? 'mới nhất' : 'lớn nhất'}`
               : `${shown.length} mục`}
         </footer>

@@ -1,15 +1,28 @@
 import { useState } from 'react'
 import { requestBackup, useBackupStatus } from './backup'
 import { dropProps } from './drag'
-import { NextIcon } from './icons'
-import { formatCount, formatSize, sortByName, type Item, type Place } from './item'
+import { FolderArt, NextIcon, RepeatIcon, RiskIcon, SafeIcon } from './icons'
+import { formatCount, formatMoment, formatSize, sortByName, type Item, type Place } from './item'
 
 export function BackupStatus() {
   const { at, running, error } = useBackupStatus()
-  const time = at && new Date(at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+  const [title, note] = running
+    ? ['Đang sao lưu sổ', 'Chờ một chút']
+    : error
+      ? ['Sao lưu sổ bị lỗi', 'Bấm để thử lại']
+      : at
+        ? ['Đã sao lưu sổ', formatMoment(new Date(at).getTime())]
+        : ['Chưa sao lưu sổ', 'Bấm để sao lưu']
   return (
-    <button className="backup" disabled={running} title={error || 'Bấm để sao lưu ngay'} onClick={() => void requestBackup()}>
-      {running ? 'Đang sao lưu sổ…' : error ? 'Sao lưu sổ bị lỗi, bấm để thử lại' : time ? `Sao lưu sổ: ${time}` : 'Chưa sao lưu sổ'}
+    <button
+      className={['backup', running && 'running', error && !running && 'bad'].filter(Boolean).join(' ')}
+      disabled={running}
+      title={error || 'Bấm để sao lưu ngay'}
+      onClick={() => void requestBackup()}
+    >
+      {!running && (error || !at) ? <RiskIcon /> : <SafeIcon />}
+      <span><strong>{title}</strong><small>{note}</small></span>
+      <RepeatIcon />
     </button>
   )
 }
@@ -22,13 +35,15 @@ interface Props {
   trashed: number // số mục trong thùng rác
   openIds: number[] // các thư mục chứa thư mục đang xem, luôn mở sẵn
   onMove: (ids: number[], folderId: number) => void
+  onGo: () => void // bấm vào một chỗ, kể cả chỗ đang mở
 }
 
-export function Sidebar({ folders, counts, current, used, trashed, openIds, onMove }: Props) {
+export function Sidebar({ folders, counts, current, used, trashed, openIds, onMove, onGo }: Props) {
   const [toggled, setToggled] = useState<Record<number, boolean>>({})
 
   const link = (place: Place, href: string, name: string, count: string, drop?: object) => (
-    <a href={href} aria-label={name} title={name} aria-current={current === place ? 'page' : undefined} {...drop}>
+    <a href={href} aria-label={name} title={name} aria-current={current === place ? 'page' : undefined} onClick={onGo} {...drop}>
+      {typeof place === 'number' && place !== 0 && <FolderArt />}
       <span>{name}</span>
       {count && <small>{count}</small>}
     </a>

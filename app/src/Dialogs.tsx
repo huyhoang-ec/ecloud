@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { FolderArt } from './icons'
 import { formatSize, sortByName, type Item } from './item'
 import { findOrphans, removeOrphans } from './orphans'
 
@@ -129,6 +130,7 @@ export function MoveDialog({ items, folders, onSubmit, onClose }: {
         {[{ id: 0, name: 'Tất cả file', depth: 0 }, ...options(0, 1)].map((f) => (
           <label key={f.id} style={{ paddingLeft: 12 + f.depth * 18 }}>
             <input type="radio" name="target" checked={target === f.id} onChange={() => setTarget(f.id)} />
+            {f.id !== 0 && <FolderArt />}
             {f.name}
           </label>
         ))}

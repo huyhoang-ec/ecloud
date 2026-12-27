@@ -24,7 +24,7 @@ const GROUPS: [title: string, keys: [key: string, does: string][]][] = [
     ['N', 'Thư mục mới'],
     ['/', 'Tìm trong kho'],
     ['V', 'Đổi dạng lưới, danh sách'],
-    ['L', 'Lọc theo ngày, dung lượng'],
+    ['L', 'Tìm nâng cao'],
     ['I', 'Mở bảng chi tiết'],
     ['?', 'Mở bảng này'],
   ]],
