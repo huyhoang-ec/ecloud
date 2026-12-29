@@ -1,26 +1,24 @@
 {
   "name": "ecloud",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=24.3"
+  },
   "scripts": {
-    "dev": "vite app --port 5173 --strictPort --open",
-    "build": "vite build app",
-    "check": "tsc -p app"
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "check": "tsc",
+    "test": "node --test test/*.test.ts",
+    "undelete": "node --env-file-if-exists=.env src/undelete.ts",
+    "code": "node src/show-code.ts"
   },
   "dependencies": {
-    "@mtcute/web": "^0.32.9",
-    "@noble/hashes": "^2.5.1",
-    "@supabase/supabase-js": "^2.121.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "@mtcute/node": "^0.32.9"
   },
   "devDependencies": {
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.4.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "@types/node": "^24.0.0",
+    "typescript": "^7.1.2"
   }
 }
