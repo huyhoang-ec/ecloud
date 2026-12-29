@@ -1,5 +1,5 @@
-// Những thứ cần nhớ để lần sau khỏi đăng nhập lại. Windows khoá file này theo tài khoản đang dùng (DPAPI),
-// nên chép sang máy khác hay mở bằng tài khoản Windows khác đều không đọc được.
+// What must be remembered to avoid signing in again. Windows locks this file to the current user (DPAPI),
+// so it cannot be read on another PC or from another Windows account.
 import { execFile } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
@@ -15,8 +15,8 @@ function dpapi(action: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
     `[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${action}($data, $null, 'CurrentUser'))`
   return new Promise((resolve, reject) => {
     const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], (error, out) => {
-      // Không đưa error ra ngoài: nó có thể kèm dữ liệu.
-      if (error) reject(new Error('Windows không khoá hoặc mở được file ghi nhớ đăng nhập'))
+      // Never pass the error on: it may contain the data.
+      if (error) reject(new Error('Windows could not lock or unlock the saved sign-in'))
       else resolve(Buffer.from(out.trim(), 'base64'))
     })
     child.stdin!.end(data.toString('base64'))

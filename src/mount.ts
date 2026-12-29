@@ -1,4 +1,4 @@
-// Nhờ rclone (cùng WinFsp) hiện kho thành một ổ đĩa của Windows, và lo vùng tạm.
+// rclone (with WinFsp) shows the store as a Windows drive and looks after the cache.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 
@@ -6,30 +6,30 @@ export interface MountOptions {
   url: string
   token: string
   rclone: string
-  letter: string // ví dụ 'E:'
-  name: string // hai ổ cùng tên thì không chạy cùng lúc được
-  cacheDir: string // vùng tạm: phần file đang mở, đã giải mã
+  letter: string // such as 'E:'
+  name: string // two drives with the same name cannot run at once
+  cacheDir: string // cache: the pieces of open files, decrypted
   cacheSize: string
-  cacheAge: string // không dùng lâu hơn thế này thì xoá khỏi vùng tạm
+  cacheAge: string // anything unused for longer than this leaves the cache
   logFile: string
 }
 
 export async function mount(o: MountOptions) {
-  if (existsSync(o.letter + '\\')) throw new Error(`Ổ ${o.letter} đang được dùng`)
+  if (existsSync(o.letter + '\\')) throw new Error(`Drive ${o.letter} is in use`)
   mkdirSync(o.cacheDir, { recursive: true })
-  // Cổng và mã đổi sau mỗi lần chạy. Đưa qua file cấu hình thì tên vùng tạm vẫn giữ nguyên, nhờ vậy lần sau
-  // rclone gửi tiếp được file còn dở. Đưa qua biến môi trường hay tham số thì mỗi lần thành một vùng tạm mới.
+  // The port and token change every run. Passing them in a config file keeps the cache name the same, so the next run
+  // can finish sending what was left. Environment variables or arguments would create a new cache every time.
   const config = o.logFile + '.conf'
-  // owncloud: loại này báo cả ngày giờ của file, nhờ đó biết file đã thay đổi.
+  // owncloud: this flavour also reports file dates, which is how changes are noticed.
   writeFileSync(config, `[ecloud]\ntype = webdav\nurl = ${o.url}\nvendor = owncloud\nbearer_token = ${o.token}\n`)
   const child = spawn(o.rclone, [
     'mount', 'ecloud:', o.letter,
-    '--network-mode', '--volname', o.name, '-o', 'FileSecurity=D:P(A;;FA;;;WD)', // đủ quyền đọc, ghi, xoá
-    '--transfers', '3', '--timeout', '1h', // mạng yếu thì một đoạn 32 MB có thể gửi rất lâu
+    '--network-mode', '--volname', o.name, '-o', 'FileSecurity=D:P(A;;FA;;;WD)', // full rights to read, write and delete
+    '--transfers', '3', '--timeout', '1h', // on a weak connection a 32 MB part can take very long
     '--vfs-cache-mode', 'full', '--cache-dir', o.cacheDir,
     '--vfs-cache-max-size', o.cacheSize, '--vfs-cache-max-age', o.cacheAge,
     '--vfs-read-chunk-size', '1M', '--vfs-read-chunk-size-limit', '64M', '--buffer-size', '0',
-    '--vfs-write-back', '2s', '--dir-cache-time', '24h', // chỉ ổ này sửa được sổ, nên không phải hỏi lại
+    '--vfs-write-back', '2s', '--dir-cache-time', '24h', // only this drive changes the catalogue, so there is no need to ask again
     '--log-level', 'NOTICE', '--log-file', o.logFile,
   ], {
     stdio: 'ignore',
@@ -37,8 +37,8 @@ export async function mount(o: MountOptions) {
     env: { ...process.env, RCLONE_CONFIG: config },
   })
   const ended = new Promise<string>((resolve) => {
-    child.once('error', () => resolve('không chạy được rclone'))
-    child.once('exit', (code) => resolve(`rclone đã dừng (mã ${code}), xem ${o.logFile}`))
+    child.once('error', () => resolve('could not run rclone'))
+    child.once('exit', (code) => resolve(`rclone stopped (code ${code}), see ${o.logFile}`))
   })
   let stopped: string | undefined
   ended.then((reason) => (stopped = reason))
@@ -47,10 +47,10 @@ export async function mount(o: MountOptions) {
     if (stopped) throw new Error(stopped)
     if (i === 600) {
       child.kill()
-      throw new Error(`Ổ ${o.letter} không hiện lên, xem ${o.logFile}`)
+      throw new Error(`Drive ${o.letter} did not appear, see ${o.logFile}`)
     }
     await new Promise((done) => setTimeout(done, 50))
   }
-  rmSync(config, { force: true }) // rclone đã đọc xong
+  rmSync(config, { force: true }) // rclone has read it by now
   return { ended, stop: () => { child.kill(); return ended } }
 }

@@ -1,4 +1,4 @@
-// Lập kho, mở lại, đổi máy, hỏng máy, và dùng hai máy.
+// Create a store, reopen it, change PC, lose a PC, and use two PCs.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { advice } from '../src/advice.ts'
@@ -9,7 +9,7 @@ import { letterFor } from '../src/letter.ts'
 import { undelete } from '../src/undelete.ts'
 import { API, fakeSecrets, fakeTelegram } from './fakes.ts'
 
-type Answer = string | ((said: string) => string) // hàm thì được xem những gì cửa sổ đã in ra
+type Answer = string | ((said: string) => string) // a function gets to see what the window has printed
 type World = ReturnType<typeof fakeTelegram>
 interface Machine { catalog: Catalog; secrets: ReturnType<typeof fakeSecrets> }
 const machine = (): Machine => ({ catalog: openCatalog(':memory:'), secrets: fakeSecrets() })
@@ -25,49 +25,49 @@ async function run(world: World, { catalog, secrets }: Machine, answers: Answer[
     browse: (url) => void opened.push(url),
     async ask(question) {
       const answer = answers.shift()
-      if (answer === undefined) assert.fail('hỏi thừa: ' + question)
+      if (answer === undefined) assert.fail('unexpected question: ' + question)
       return typeof answer === 'string' ? answer : answer(said.join('\n'))
     },
   })
-  assert.equal(answers.length, 0, 'còn câu trả lời chưa dùng')
+  assert.equal(answers.length, 0, 'some answers were never used')
   return { said: said.join('\n'), backup, opened }
 }
-const codeIn = (said: string) => /MÃ KHÔI PHỤC: +([0-9A-Z-]{39})/.exec(said)![1]!
+const codeIn = (said: string) => /RECOVERY CODE: +([0-9A-Z-]{39})/.exec(said)![1]!
 const last4 = (said: string) => codeIn(said).slice(-4)
 const names = (catalog: Catalog) => catalog.items().map((i) => i.name)
 const part = (messageId: number) => [{ no: 1, messageId, size: 5, hash: '' }]
 
-test('lập kho, mở lại, đổi máy, bản sao lưu hỏng, lập kho khác', async () => {
+test('create a store, reopen it, change PC, damaged backup, create another store', async () => {
   const world = fakeTelegram()
   const home = machine()
-  const { said, backup, opened } = await run(world, home, ['chữ', API, '123', 'f'.repeat(32), '123', API, '0912345678', 'XXXX', (s) => last4(s).toLowerCase()])
-  assert.deepEqual(opened, ['https://my.telegram.org']) // nhập sai nhiều lần cũng chỉ mở trang một lần
+  const { said, backup, opened } = await run(world, home, ['text', API, '123', 'f'.repeat(32), '123', API, '0912345678', 'XXXX', (s) => last4(s).toLowerCase()])
+  assert.deepEqual(opened, ['https://my.telegram.org']) // several wrong answers still open the page only once
   const code = codeIn(said)
   const master = await home.secrets.getItem('master')
-  assert.deepEqual((await run(world, home, ['0912345678'])).opened, []) // mở lại: không hỏi gì ngoài phần Telegram giả
+  assert.deepEqual((await run(world, home, ['0912345678'])).opened, []) // reopening asks nothing but the question of the fake Telegram
 
-  home.catalog.addFile(0, 'một.mp4', 5, part(1001))
+  home.catalog.addFile(0, 'one.mp4', 5, part(1001))
   await backup.backUp()
   assert.ok(backup.isSaved())
   home.catalog.addFile(0, 'hai.mp4', 5, part(1002))
   assert.ok(!backup.isSaved())
   await backup.backUp()
 
-  // Người dùng đổi tên kênh, và bản sao lưu mới nhất bị hỏng: vẫn tìm ra kho, lùi về bản liền trước.
+  // The user renamed the channel and the newest backup is damaged: the store is still found, one backup earlier.
   world.state.titles.set(1, 'eCloud Storage')
   const newest = [...world.state.messages.values()].at(-1)!
   newest.data = Uint8Array.from(newest.data, (byte, i) => (i === 60 ? byte ^ 1 : byte))
   const laptop = machine()
   const wrong = (code[0] === '0' ? '1' : '0') + code.slice(1)
   await run(world, laptop, ['123', API, '0912345678', 'linh tinh', wrong, code.toLowerCase()])
-  assert.deepEqual(names(laptop.catalog), ['một.mp4'])
+  assert.deepEqual(names(laptop.catalog), ['one.mp4'])
   assert.deepEqual(laptop.catalog.parts(1), part(1001))
   assert.equal(await laptop.secrets.getItem('master'), master)
 
-  // Mất file sổ nhưng máy còn nhớ chìa: tự dựng lại, không hỏi mã.
+  // The catalogue file is lost but the PC still has the key: rebuilt without asking for the code.
   await run(world, { catalog: openCatalog(':memory:'), secrets: laptop.secrets }, ['0912345678'])
 
-  // Không khôi phục mà lập kho mới: kho cũ còn nguyên, chìa khác hẳn.
+  // Create a new store instead of restoring: the old one is untouched and the key is different.
   const other = machine()
   const count = world.state.messages.size
   await run(world, other, ['123', API, '0912345678', '', last4])
@@ -75,14 +75,14 @@ test('lập kho, mở lại, đổi máy, bản sao lưu hỏng, lập kho khác
   assert.equal(world.state.messages.size, count + 1)
   assert.notEqual(await other.secrets.getItem('master'), master)
 
-  // Tài khoản thấy cả hai kho: mã của kho nào thì mở đúng kho đó, dù kho kia mới hơn.
+  // The account sees both stores: a code opens the store it belongs to, even when the other one is newer.
   const third = machine()
   await run(world, third, ['123', API, '0912345678', code])
   assert.equal(third.catalog.get('channel'), '1')
-  assert.deepEqual(names(third.catalog), ['một.mp4'])
+  assert.deepEqual(names(third.catalog), ['one.mp4'])
 })
 
-test('chữ cái ổ đĩa: tự chọn chữ trống một lần rồi giữ nguyên, kho cũ vẫn là E:', () => {
+test('drive letter: picks a free one once and keeps it, older stores stay on E:', () => {
   const fresh = openCatalog(':memory:')
   assert.equal(letterFor(fresh, 'K:', () => ''), 'K:')
   assert.equal(letterFor(fresh, undefined, () => 'C:\\ E:\\ F:\\'), 'G:')
@@ -92,32 +92,32 @@ test('chữ cái ổ đĩa: tự chọn chữ trống một lần rồi giữ ng
   assert.equal(letterFor(old, undefined, () => 'E:\\'), 'E:')
 })
 
-test('lời nhắc an toàn chỉ hiện những việc chưa làm', () => {
+test('safety reminders only show what is not done yet', () => {
   assert.equal(advice({ twoStep: true, spareAdmin: true }).length, 0)
-  assert.match(advice({ twoStep: false, spareAdmin: true }).join(), /hai lớp/)
-  assert.doesNotMatch(advice({ twoStep: true, spareAdmin: false }).join(), /hai lớp/)
+  assert.match(advice({ twoStep: false, spareAdmin: true }).join(), /two-step/)
+  assert.doesNotMatch(advice({ twoStep: true, spareAdmin: false }).join(), /two-step/)
 })
 
-test('hai máy: máy kia vừa ghi thì lấy sổ mới, hai bên cùng ghi thì dừng lại', async () => {
+test('two PCs: take the new catalogue when the other one wrote, stop when both did', async () => {
   const world = fakeTelegram()
   const a = machine()
   const b = machine()
   const { said, backup: backupA } = await run(world, a, ['123', API, '0912345678', last4])
   const { backup: backupB } = await run(world, b, ['123', API, '0912345678', codeIn(said)])
-  b.catalog.addFile(0, 'từ máy B.mp4', 5, part(1001))
+  b.catalog.addFile(0, 'from PC B.mp4', 5, part(1001))
   await backupB.backUp()
-  await assert.rejects(run(world, a, ['0912345678']), /Đã lấy sổ mới nhất/)
-  assert.deepEqual(names(a.catalog), ['từ máy B.mp4'])
+  await assert.rejects(run(world, a, ['0912345678']), /latest catalogue has been fetched/)
+  assert.deepEqual(names(a.catalog), ['from PC B.mp4'])
   await run(world, a, ['0912345678'])
 
-  a.catalog.addFile(0, 'từ máy A.mp4', 5, part(1002))
+  a.catalog.addFile(0, 'from PC A.mp4', 5, part(1002))
   await backupA.backUp()
-  b.catalog.addFile(0, 'B lại ghi.mp4', 5, part(1003))
-  await assert.rejects(run(world, b, ['0912345678']), /chưa sao lưu/)
-  assert.deepEqual(names(b.catalog), ['từ máy B.mp4', 'B lại ghi.mp4'])
+  b.catalog.addFile(0, 'B writes again.mp4', 5, part(1003))
+  await assert.rejects(run(world, b, ['0912345678']), /not backed up/)
+  assert.deepEqual(names(b.catalog), ['from PC B.mp4', 'B writes again.mp4'])
 })
 
-test('chỉ giữ 10 bản sao lưu trong một ngày', async () => {
+test('keeps only 10 backups within one day', async () => {
   const world = fakeTelegram()
   const home = machine()
   const { backup } = await run(world, home, ['123', API, '0912345678', last4])
@@ -128,21 +128,21 @@ test('chỉ giữ 10 bản sao lưu trong một ngày', async () => {
   assert.equal(world.state.messages.size, 10)
 })
 
-test('lấy lại thứ đã xoá: thư mục kèm những gì bên trong, trùng tên thì đánh số', () => {
+test('bring back deleted things: a folder with its contents, numbered when the name is taken', () => {
   const catalog = openCatalog(':memory:')
-  const folder = catalog.addFolder(0, 'Dự án')
+  const folder = catalog.addFolder(0, 'Project')
   const old = catalog.addFile(folder.id, 'a.txt', 5, part(1))
   const newer = catalog.addFile(folder.id, 'a.txt', 5, part(2), old.id)
-  const inner = catalog.addFolder(folder.id, 'cảnh')
+  const inner = catalog.addFolder(folder.id, 'scene')
   const clip = catalog.addFile(inner.id, 'clip.mp4', 5, part(3))
   for (const id of [newer.id, clip.id, inner.id, folder.id]) catalog.trash(id)
-  const again = catalog.addFolder(0, 'dự án')
+  const again = catalog.addFolder(0, 'project')
   assert.equal(undelete(catalog, folder.id), 4)
   const live = new Map(catalog.items().filter((i) => i.deletedAt === null).map((i) => [i.id, i]))
-  assert.equal(live.get(folder.id)!.name, 'Dự án (1)')
+  assert.equal(live.get(folder.id)!.name, 'Project (1)')
   assert.deepEqual([...live.keys()].sort(), [folder.id, newer.id, inner.id, clip.id, again.id].sort())
   catalog.trash(folder.id)
-  assert.equal(undelete(catalog, old.id), 1) // thư mục chứa nó đã xoá thì ra ngoài cùng
+  assert.equal(undelete(catalog, old.id), 1) // its folder is deleted, so it goes to the top
   assert.equal(catalog.items().find((i) => i.id === old.id)!.parentId, 0)
   assert.throws(() => undelete(catalog, 999))
 })

@@ -1,4 +1,4 @@
-// Đọc ghi file, và một ổ đĩa thật do rclone và WinFsp dựng lên. Chỉ Telegram là giả.
+// Reading and writing files, and a real drive made by rclone and WinFsp. Only Telegram is fake.
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -23,7 +23,7 @@ const root = LETTER + '\\'
 const temp = mkdtempSync(join(tmpdir(), 'ecloud-test-'))
 const catalogs: ReturnType<typeof openCatalog>[] = []
 after(() => {
-  for (const catalog of catalogs) catalog.close() // còn mở thì Windows không cho xoá thư mục
+  for (const catalog of catalogs) catalog.close() // Windows will not delete the folder while they are open
   rmSync(temp, { recursive: true, force: true })
 })
 const sha = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
@@ -50,7 +50,7 @@ function setUp(name: string) {
   return { state, catalog, remote, store, content, live, gone, put: (path: string[], data: Uint8Array) => store.put(path, data.length, bodyOf(data)) }
 }
 
-test('khoảng byte', () => {
+test('byte ranges', () => {
   assert.deepEqual(parseRange('bytes=5-9', 100), [5, 10])
   assert.deepEqual(parseRange('bytes=90-', 100), [90, 100])
   assert.deepEqual(parseRange('bytes=-10', 100), [90, 100])
@@ -58,83 +58,83 @@ test('khoảng byte', () => {
   for (const bad of ['bytes=100-', 'bytes=9-5', 'bytes=-', 'x']) assert.equal(parseRange(bad, 100), null)
 })
 
-test('mã khôi phục viết ra rồi đọc lại đúng chìa, kể cả khi chép nhầm O và 0', () => {
+test('a recovery code reads back to the same key, even with O and 0 mixed up', () => {
   for (let i = 0; i < 200; i++) {
     const secret = newSecret()
     assert.deepEqual(readCode(toCode(secret).toLowerCase().replaceAll('0', 'o').replaceAll('-', ' ')), secret)
   }
-  assert.equal(readCode('ngắn'), null)
+  assert.equal(readCode('short'), null)
 })
 
-test('ghi nhớ đăng nhập: đọc lại được, trong file không có chữ thường', async () => {
+test('saved sign-in: reads back, and the file holds no plain text', async () => {
   const path = join(temp, 'secrets.bin')
   const first = openSecrets(path)
-  await Promise.all([first.setItem('a', 'bí mật'), first.setItem('b', 'plain-text-value')])
-  assert.equal(await openSecrets(path).getItem('a'), 'bí mật')
+  await Promise.all([first.setItem('a', 'secret é'), first.setItem('b', 'plain-text-value')])
+  assert.equal(await openSecrets(path).getItem('a'), 'secret é')
   assert.ok(!readFileSync(path).includes('plain-text-value'))
 })
 
-test('đọc khoảng bất kỳ, vắt qua hai đoạn, tự thử lại khi đứt mạng, và không kéo thừa', async () => {
+test('read any range, across two parts, retry when the connection drops, and fetch nothing extra', async () => {
   const { state, put, content } = setUp('read')
   const data = randomBytes(70 * MB + 12345)
-  const item = await put(['phim.mp4'], data)
+  const item = await put(['movie.mp4'], data)
   const ranges = [[0, 1], [32 * MB - 5, 32 * MB + 5], [MB - 1, 5 * MB + 3], [data.length - 9, data.length]] as const
   for (const [from, to] of ranges) assert.ok((await content(item, from, to)).equals(data.subarray(from, to)), `${from}-${to}`)
   state.broken = 1
   assert.ok((await content(item, 50 * MB, 50 * MB + 10)).equals(data.subarray(50 * MB, 50 * MB + 10)))
   state.fetched = 0
   await content(item, 41 * MB, 41 * MB + 10)
-  assert.ok(state.fetched <= MB + 4096, 'đọc 10 byte thì chỉ kéo một khúc')
+  assert.ok(state.fetched <= MB + 4096, 'reading 10 bytes should fetch one chunk only')
 })
 
-test('ghi, ghi đè, đổi tên, chuyển chỗ, xoá', async () => {
+test('write, overwrite, rename, move, delete', async () => {
   const { catalog, remote, store, put, content, live, gone } = setUp('write')
   const one = randomBytes(33 * MB)
-  const first = await put(['thử.bin'], one)
+  const first = await put(['été.bin'], one)
   assert.equal(catalog.parts(first.id).length, 2)
   assert.equal(sha(await content(first)), sha(one))
 
-  const second = await put(['THỬ.bin'], Buffer.from('mới')) // Windows coi là cùng một file
-  assert.deepEqual([live('THỬ.bin')[0]!.id, gone('thử.bin')[0]!.id], [second.id, first.id])
-  assert.equal(sha(await content(first)), sha(one), 'bản cũ vẫn còn trên Telegram')
+  const second = await put(['ÉTÉ.bin'], Buffer.from('new')) // the same file to Windows
+  assert.deepEqual([live('ÉTÉ.bin')[0]!.id, gone('été.bin')[0]!.id], [second.id, first.id])
+  assert.equal(sha(await content(first)), sha(one), 'the old version is still on Telegram')
 
-  await assert.rejects(put(['không có', 'a.txt'], Buffer.from('a')), /thư mục chứa/)
-  await assert.rejects(store.put(['ngắn.txt'], 5, bodyOf(Buffer.from('abc'))), /thiếu/)
-  assert.equal(store.find(['ngắn.txt']), null)
+  await assert.rejects(put(['missing', 'a.txt'], Buffer.from('a')), /parent folder/)
+  await assert.rejects(store.put(['short.txt'], 5, bodyOf(Buffer.from('abc'))), /missing/)
+  assert.equal(store.find(['short.txt']), null)
 
   store.makeFolder(['A'])
   store.makeFolder(['A', 'B'])
-  assert.throws(() => store.makeFolder(['a']), /trùng tên/)
-  assert.throws(() => store.move(['A'], ['A', 'B', 'A'], true), /vào chính nó/)
-  store.move(['THỬ.bin'], ['A', 'B', 'thử.bin'], false)
-  assert.equal(store.exact(['A', 'B', 'THỬ.bin']), null)
-  assert.ok(store.exact(['A', 'B', 'thử.bin']))
+  assert.throws(() => store.makeFolder(['a']), /already exists/)
+  assert.throws(() => store.move(['A'], ['A', 'B', 'A'], true), /into itself/)
+  store.move(['ÉTÉ.bin'], ['A', 'B', 'été.bin'], false)
+  assert.equal(store.exact(['A', 'B', 'ÉTÉ.bin']), null)
+  assert.ok(store.exact(['A', 'B', 'été.bin']))
   store.remove(['A'])
   assert.deepEqual(store.list(store.find([])!), [])
 
-  // Mở lại từ file sổ thì phải thấy đúng như trước khi tắt.
-  await put(['còn lại.txt'], Buffer.from('x'))
+  // Reopening from the catalogue file must show exactly what was there before.
+  await put(['left.txt'], Buffer.from('x'))
   const names = (s: typeof store) => s.list(s.find([])!).map((e) => e.name)
   assert.deepEqual(names(openStore(catalog, remote)), names(store))
 })
 
-test('đứt giữa chừng: lần sau chỉ gửi phần còn thiếu, và hai file giống hệt không dùng chung đoạn', async () => {
+test('cut off midway: the next try sends only what is missing, and identical files share no parts', async () => {
   const { state, catalog, remote, put, content } = setUp('resume')
   const data = randomBytes(80 * MB)
   state.sendLimit = 2
-  await assert.rejects(put(['dở.bin'], data), /đứt mạng/)
+  await assert.rejects(put(['partial.bin'], data), /connection lost/)
   state.sendLimit = Infinity
   const reopened = openStore(catalog, remote)
-  const item = await reopened.put(['dở.bin'], data.length, bodyOf(data))
+  const item = await reopened.put(['partial.bin'], data.length, bodyOf(data))
   assert.equal(state.sent, 3)
   assert.equal(sha(await content(item)), sha(data))
-  const twin = await reopened.put(['song sinh.bin'], data.length, bodyOf(data))
+  const twin = await reopened.put(['twin.bin'], data.length, bodyOf(data))
   assert.equal(new Set([item, twin].flatMap((i) => catalog.parts(i.id).map((p) => p.messageId))).size, 6)
 })
 
-test('kho 20.000 file: mở sổ và thêm file vẫn nhanh', async () => {
+test('a store with 20,000 files opens and grows quickly', async () => {
   const { catalog, remote } = setUp('large')
-  const folder = catalog.addFolder(0, 'nhiều')
+  const folder = catalog.addFolder(0, 'many')
   catalog.load({
     channelId: 1,
     nodes: [folder, ...Array.from({ length: 20_000 }, (_, i): Item => ({ ...folder, id: i + 2, parentId: folder.id, name: `file ${i}.jpg`, kind: 'file', size: 5 }))],
@@ -144,33 +144,34 @@ test('kho 20.000 file: mở sổ và thêm file vẫn nhanh', async () => {
   const store = openStore(catalog, remote)
   const opened = performance.now() - at
   at = performance.now()
-  for (let i = 0; i < 100; i++) await store.put(['nhiều', `thêm ${i}.txt`], 0, bodyOf(new Uint8Array(0)))
+  for (let i = 0; i < 100; i++) await store.put(['many', `added ${i}.txt`], 0, bodyOf(new Uint8Array(0)))
   const added = (performance.now() - at) / 100
-  console.log(`ĐO 20.000 file: mở sổ ${opened.toFixed(0)} ms, thêm một file ${added.toFixed(1)} ms`)
+  console.log(`TIMING 20,000 files: open ${opened.toFixed(0)} ms, add one file ${added.toFixed(1)} ms`)
   assert.ok(opened < 1000 && added < 50)
 })
 
-test('cổng nội bộ: không có mã thì từ chối, không xoá được cả kho', async () => {
+test('local endpoint: refuses without the token, and the whole store cannot be deleted', async () => {
   const server = await serve(setUp('server').store, () => {})
   const headers = { authorization: 'Bearer ' + server.token }
   assert.equal((await fetch(server.url)).status, 401)
-  assert.equal((await fetch(server.url, { headers: { authorization: 'Bearer sai' } })).status, 401)
+  assert.equal((await fetch(server.url, { headers: { authorization: 'Bearer wrong' } })).status, 401)
   assert.equal((await fetch(server.url + '/x', { method: 'DELETE' })).status, 401)
   assert.equal((await fetch(server.url + '/', { method: 'DELETE', headers })).status, 403)
   assert.equal((await fetch(server.url + '/x', { method: 'DELETE', headers })).status, 404)
   server.close()
 })
 
-test('ổ đĩa thật qua WinFsp', { timeout: 400_000 }, async (t) => {
+test('a real drive through WinFsp', { timeout: 400_000 }, async (t) => {
   if (process.platform !== 'win32' || existsSync(root)) return t.skip()
   const { state, catalog, remote, store: seed, put, content, live, gone } = setUp('drive')
   const big = randomBytes(70 * MB + 12345)
   const photo = randomBytes(300_000)
-  const note = 'Xin chào, đây là ghi chú có dấu.\nDòng hai.\n'
-  seed.makeFolder(['Tài liệu công việc'])
-  await put(['phim lớn.mp4'], big)
-  await put(['Tài liệu công việc', 'ghi chú & 100% #1 (mới).md'], Buffer.from(note))
-  await put(['Tài liệu công việc', 'ảnh.jpg'], photo)
+  // Accents and symbols on purpose: names and text must survive the trip through Windows, rclone and WebDAV.
+  const note = 'Crème brûlée, naïve café, Tiếng Việt, 日本語.\nLine two.\n'
+  seed.makeFolder(['Résumés & café'])
+  await put(['big movie.mp4'], big)
+  await put(['Résumés & café', 'naïve & 100% #1 (Việt).md'], Buffer.from(note))
+  await put(['Résumés & café', 'photo.jpg'], photo)
 
   const at = (...names: string[]) => join(root, ...names)
   const log = join(temp, 'rclone.log')
@@ -187,108 +188,108 @@ test('ổ đĩa thật qua WinFsp', { timeout: 400_000 }, async (t) => {
   }
   const until = async (what: string, done: () => boolean, seconds = 60) => {
     for (let i = 0; !done(); i++) {
-      if (i > seconds * 10) assert.fail('chờ quá lâu: ' + what + '\n' + readFileSync(log, 'utf8').slice(-1500))
+      if (i > seconds * 10) assert.fail('waited too long: ' + what + '\n' + readFileSync(log, 'utf8').slice(-1500))
       await wait(100)
     }
   }
-  // Trả về số MB đã kéo từ Telegram để làm việc này.
+  // Returns how many MB this job fetched from Telegram.
   const measure = async (name: string, job: () => Promise<void>): Promise<number> => {
     const before = state.fetched
     const from = performance.now()
     await job()
     const ms = Math.round(performance.now() - from)
-    await wait(1500) // chờ cả phần lấy trước
+    await wait(1500) // include what is fetched ahead
     const pulled = (state.fetched - before) / MB
-    console.log(`ĐO ${name}: kéo về ${pulled.toFixed(2)} MB, ${ms} ms`)
+    console.log(`TIMING ${name}: fetched ${pulled.toFixed(2)} MB, ${ms} ms`)
     return pulled
   }
 
   const from = performance.now()
   let stop = await start()
-  console.log(`ĐO hiện ổ: ${Math.round(performance.now() - from)} ms`)
+  console.log(`TIMING drive appears: ${Math.round(performance.now() - from)} ms`)
   try {
-    // --- Đọc ---
-    assert.equal(await measure('xem danh sách', async () => {
-      assert.deepEqual((await readdir(root)).sort(), ['Tài liệu công việc', 'phim lớn.mp4'].sort())
-      assert.equal(statSync(at('phim lớn.mp4')).size, big.length)
+    // --- Read ---
+    assert.equal(await measure('list the folder', async () => {
+      assert.deepEqual((await readdir(root)).sort(), ['Résumés & café', 'big movie.mp4'].sort())
+      assert.equal(statSync(at('big movie.mp4')).size, big.length)
     }), 0)
-    await measure('đọc ghi chú', async () => assert.equal(await readFile(at('Tài liệu công việc', 'ghi chú & 100% #1 (mới).md'), 'utf8'), note))
-    const pulled = await measure('đọc 1 KB giữa file 70 MB', async () => {
+    await measure('read the note', async () => assert.equal(await readFile(at('Résumés & café', 'naïve & 100% #1 (Việt).md'), 'utf8'), note))
+    const pulled = await measure('read 1 KB inside a 70 MB file', async () => {
       const piece = Buffer.alloc(1000)
-      const handle = await openFile(at('phim lớn.mp4'))
+      const handle = await openFile(at('big movie.mp4'))
       await handle.read(piece, 0, 1000, 41 * MB + 77)
       await handle.close()
       assert.ok(piece.equals(big.subarray(41 * MB + 77, 41 * MB + 1077)))
     })
-    assert.ok(pulled < 5, 'đọc một mẩu thì không được kéo cả file')
-    await measure('đọc hết file 70 MB', async () => assert.equal(sha(await readFile(at('phim lớn.mp4'))), sha(big)))
-    // Khúc giữa đã có sẵn nên lần trên rclone bỏ dở một kết nối, và kết nối đó còn lấy thêm đúng một bước: 1 MB và 3 MB kế tiếp.
-    const again = async () => assert.equal(sha(await readFile(at('phim lớn.mp4'))), sha(big))
-    assert.ok((await measure('đọc lại lần hai', again)) <= 4)
-    assert.equal(await measure('đọc lại lần ba', again), 0)
+    assert.ok(pulled < 5, 'reading a piece must not fetch the whole file')
+    await measure('read the whole 70 MB file', async () => assert.equal(sha(await readFile(at('big movie.mp4'))), sha(big)))
+    // The middle was already cached, so rclone abandoned a connection above, and that one still fetched a single step: 1 MB plus the next 3 MB.
+    const again = async () => assert.equal(sha(await readFile(at('big movie.mp4'))), sha(big))
+    assert.ok((await measure('read it a second time', again)) <= 4)
+    assert.equal(await measure('read it a third time', again), 0)
 
-    // --- Tạo và sửa ---
-    await mkdir(at('Dự án mới', 'cảnh 1'), { recursive: true })
-    const doc = at('Dự án mới', 'ghi chú.txt')
-    const text = async () => (await content(live('ghi chú.txt')[0]!)).toString()
-    await writeFile(doc, 'bản một')
-    assert.equal(await readFile(doc, 'utf8'), 'bản một') // thấy ngay, chưa cần gửi xong
-    await until('gửi bản một', () => live('ghi chú.txt').length === 1)
-    await writeFile(doc, 'bản hai')
-    await until('gửi bản hai', () => gone('ghi chú.txt').length === 1)
-    assert.equal(await text(), 'bản hai')
-    // Cách nhiều phần mềm lưu file: ghi ra file tạm rồi đổi tên đè lên file cũ.
-    await writeFile(at('Dự án mới', 'tạm.tmp'), 'bản ba')
-    await rename(at('Dự án mới', 'tạm.tmp'), doc)
-    await until('lưu kiểu file tạm', () => gone('ghi chú.txt').length === 2 && live('ghi chú.txt').length === 1)
-    assert.equal(await text(), 'bản ba')
-    assert.equal(await readFile(doc, 'utf8'), 'bản ba')
+    // --- Create and edit ---
+    await mkdir(at('New project', 'scene 1'), { recursive: true })
+    const doc = at('New project', 'notes.txt')
+    const text = async () => (await content(live('notes.txt')[0]!)).toString()
+    await writeFile(doc, 'version one')
+    assert.equal(await readFile(doc, 'utf8'), 'version one') // visible at once, before it is sent
+    await until('send version one', () => live('notes.txt').length === 1)
+    await writeFile(doc, 'version two')
+    await until('send version two', () => gone('notes.txt').length === 1)
+    assert.equal(await text(), 'version two')
+    // How many programs save: write a temporary file, then rename it over the old one.
+    await writeFile(at('New project', 'temp.tmp'), 'version three')
+    await rename(at('New project', 'temp.tmp'), doc)
+    await until('save through a temporary file', () => gone('notes.txt').length === 2 && live('notes.txt').length === 1)
+    assert.equal(await text(), 'version three')
+    assert.equal(await readFile(doc, 'utf8'), 'version three')
 
     const clip = randomBytes(70 * MB + 5)
     const source = join(temp, 'clip.mp4')
     await writeFile(source, clip)
-    await copyFile(source, at('Dự án mới', 'cảnh 1', 'clip.mp4'))
-    await until('gửi video', () => live('clip.mp4').length === 1)
+    await copyFile(source, at('New project', 'scene 1', 'clip.mp4'))
+    await until('send the video', () => live('clip.mp4').length === 1)
     assert.equal(sha(await content(live('clip.mp4')[0]!)), sha(clip))
-    await writeFile(at('rỗng.txt'), '')
-    await until('gửi file rỗng', () => live('rỗng.txt').length === 1)
+    await writeFile(at('empty.txt'), '')
+    await until('send the empty file', () => live('empty.txt').length === 1)
 
-    // --- Đổi tên và xoá ---
-    await rename(at('Dự án mới', 'cảnh 1'), at('Cảnh Một'))
-    assert.equal(sha(await readFile(at('Cảnh Một', 'clip.mp4'))), sha(clip))
+    // --- Rename and delete ---
+    await rename(at('New project', 'scene 1'), at('Scene One'))
+    assert.equal(sha(await readFile(at('Scene One', 'clip.mp4'))), sha(clip))
     const id = live('clip.mp4')[0]!.id
-    await rename(at('Cảnh Một', 'clip.mp4'), at('Cảnh Một', 'Clip.mp4')) // chỉ đổi hoa thường
+    await rename(at('Scene One', 'clip.mp4'), at('Scene One', 'Clip.mp4')) // only the case changes
     assert.deepEqual(live('Clip.mp4').map((i) => i.id), [id])
-    await rm(at('Cảnh Một'), { recursive: true })
-    assert.ok(!existsSync(at('Cảnh Một')))
-    assert.equal(sha(await content(gone('Clip.mp4')[0]!)), sha(clip), 'xoá rồi thì dữ liệu trên Telegram vẫn còn')
+    await rm(at('Scene One'), { recursive: true })
+    assert.ok(!existsSync(at('Scene One')))
+    assert.equal(sha(await content(gone('Clip.mp4')[0]!)), sha(clip), 'the data stays on Telegram after deleting')
 
-    // Mất mạng khi ghi đè: bản cũ phải còn trong sổ, có mạng lại thì bản mới tự lên.
-    const good = live('ghi chú.txt')[0]!.id
+    // Offline while overwriting: the old version stays in the catalogue, and the new one goes up once back online.
+    const good = live('notes.txt')[0]!.id
     state.sendLimit = 0
-    await writeFile(doc, 'bản bốn, lúc mất mạng')
+    await writeFile(doc, 'version four, offline')
     await wait(12_000)
-    assert.deepEqual(live('ghi chú.txt').map((i) => i.id), [good])
-    assert.equal(await readFile(doc, 'utf8'), 'bản bốn, lúc mất mạng')
+    assert.deepEqual(live('notes.txt').map((i) => i.id), [good])
+    assert.equal(await readFile(doc, 'utf8'), 'version four, offline')
     state.sendLimit = Infinity
-    await until('gửi lại khi có mạng', () => live('ghi chú.txt')[0]?.id !== good, 120)
+    await until('send again once online', () => live('notes.txt')[0]?.id !== good, 120)
 
-    // Tắt ổ khi mới gửi được một đoạn: mở lại thì file phải tự lên đủ.
+    // Turn the drive off after one part: after reopening, the file must finish by itself.
     state.sent = 0
     state.sendLimit = 1
-    await copyFile(source, at('gửi dở.mp4'))
-    await until('gửi đoạn đầu', () => state.sent === 1)
+    await copyFile(source, at('unfinished.mp4'))
+    await until('send the first part', () => state.sent === 1)
     await stop()
-    assert.equal(live('gửi dở.mp4').length, 0)
+    assert.equal(live('unfinished.mp4').length, 0)
     state.sendLimit = Infinity
     stop = await start()
-    await until('gửi tiếp sau khi mở lại', () => live('gửi dở.mp4').length === 1, 120)
-    assert.equal(readdirSync(join(temp, 'cache', 'vfs')).length, 1, 'mở lại phải dùng đúng vùng tạm cũ')
-    assert.equal(state.sent, 3, 'đoạn đã gửi không phải gửi lại')
-    assert.equal(sha(await content(live('gửi dở.mp4')[0]!)), sha(clip))
+    await until('resume after reopening', () => live('unfinished.mp4').length === 1, 120)
+    assert.equal(readdirSync(join(temp, 'cache', 'vfs')).length, 1, 'reopening must use the same cache')
+    assert.equal(state.sent, 3, 'parts already sent are not sent again')
+    assert.equal(sha(await content(live('unfinished.mp4')[0]!)), sha(clip))
   } finally {
     state.sendLimit = Infinity
     await stop()
   }
-  assert.ok(!existsSync(root), 'tắt rồi thì ổ phải biến mất')
+  assert.ok(!existsSync(root), 'the drive must be gone once turned off')
 })

@@ -1,5 +1,5 @@
-// Cổng nội bộ để rclone hỏi kho (chuẩn WebDAV). Chỉ nghe trên chính máy này,
-// và phải có mã ngẫu nhiên của lần chạy này thì mới được trả lời.
+// The local endpoint rclone talks to (WebDAV). It listens on this PC only,
+// and answers only requests carrying the random token of this run.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -19,7 +19,7 @@ const describe = (path: string[], { item }: Entry) => {
   return `<D:response><D:href>${href}</D:href><D:propstat><D:prop>${kind}<D:getlastmodified>${date}</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`
 }
 
-// 'bytes=5-9' thành [5, 10]. null là khoảng không hợp lệ.
+// 'bytes=5-9' becomes [5, 10]. null means an invalid range.
 export function parseRange(header: string | undefined, size: number): [number, number] | null {
   if (!header) return [0, size]
   const [, first, last] = /^bytes=(\d*)-(\d*)$/.exec(header) ?? []
@@ -35,7 +35,7 @@ export async function serve(store: Store, onError: (message: string) => void, on
   const token = randomBytes(32).toString('hex')
   const expected = Buffer.from(`Bearer ${token}`)
 
-  // Gửi hỏng thì rclone xoá file ở đường dẫn đó để dọn. Nhưng ở đó vẫn là bản cũ còn tốt, nên bỏ qua lệnh xoá ấy.
+  // After a failed upload rclone deletes the file at that path to clean up. The good old version is still there, so that delete is ignored.
   const failed = new Map<string, number>()
 
   const write = async (req: IncomingMessage, res: ServerResponse, path: string[]) => {
@@ -102,7 +102,7 @@ export async function serve(store: Store, onError: (message: string) => void, on
     if (partial) headers['Content-Range'] = `bytes ${from}-${to - 1}/${item.size}`
     if (req.method === 'HEAD') return res.writeHead(200, { ...headers, 'Content-Length': item.size }).end()
 
-    // Lấy được khúc đầu rồi mới trả lời, để lỗi thì báo lỗi hẳn hoi chứ không đứt giữa chừng.
+    // Reply only once the first chunk is here, so a failure is a proper error instead of a broken transfer.
     const data = store.read(item, from, to)
     const first = await data.next()
     res.writeHead(partial ? 206 : 200, headers)
@@ -115,12 +115,12 @@ export async function serve(store: Store, onError: (message: string) => void, on
   const server = createServer((req, res) => {
     answer(req, res).catch((error: Error & { code?: string }) => {
       if (error instanceof Refused && !res.headersSent) return res.writeHead(error.status).end()
-      if (error.code !== 'ERR_STREAM_PREMATURE_CLOSE') onError(error.message) // rclone tự ngắt khi đã đủ thì không phải lỗi
+      if (error.code !== 'ERR_STREAM_PREMATURE_CLOSE') onError(error.message) // rclone hanging up once it has enough is not an error
       if (res.headersSent) res.destroy()
       else res.writeHead(503).end()
     })
   })
-  server.requestTimeout = 0 // gửi file lớn có thể mất hàng giờ
+  server.requestTimeout = 0 // a large file can take hours to send
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(0, '127.0.0.1', resolve)

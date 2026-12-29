@@ -1,8 +1,8 @@
-// Chữ cái của ổ. Chọn một lần rồi giữ nguyên, để đường dẫn tới file không bao giờ đổi.
+// The drive letter. Chosen once and then kept, so file paths never change.
 import { spawnSync } from 'node:child_process'
 import type { Catalog } from './catalog.ts'
 
-// Hỏi Windows, vì ổ DVD trống hay ổ mạng đang mất kết nối cũng đã giữ một chữ.
+// Ask Windows, because an empty DVD drive or a disconnected network drive also holds a letter.
 function usedLetters(): string {
   const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-Command', '[Environment]::GetLogicalDrives()'], { encoding: 'utf8', windowsHide: true })
   return (stdout ?? '').toUpperCase()
@@ -11,11 +11,11 @@ function usedLetters(): string {
 export function letterFor(catalog: Pick<Catalog, 'get' | 'set'>, wanted: string | undefined, used = usedLetters): string {
   const known = wanted ?? catalog.get('letter')
   if (known) return known
-  let letter = 'E:' // kho lập từ trước khi có chỗ nhớ này đều dùng E:
+  let letter = 'E:' // stores created before the letter was remembered all use E:
   if (catalog.get('channel') === null) {
     const taken = used()
     const free = [...'EFGHIJKLMNOPQRSTUVWXYZ'].find((c) => !taken.includes(c + ':'))
-    if (!free) throw new Error('Máy đã dùng hết chữ cái ổ đĩa')
+    if (!free) throw new Error('Every drive letter is taken')
     letter = free + ':'
   }
   catalog.set('letter', letter)

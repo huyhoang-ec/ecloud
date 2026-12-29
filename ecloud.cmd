@@ -7,21 +7,21 @@ cd /d "%~dp0"
 call :node && goto ready
 set "PATH=%ProgramFiles%\nodejs;%PATH%"
 call :node && goto ready
-echo ecloud can Node.js 24.3 tro len (mien phi, https://nodejs.org).
-choice /c YN /m "Cai Node.js bang winget ngay bay gio"
+echo ecloud needs Node.js 24.3 or newer (free, https://nodejs.org).
+choice /c YN /m "Install Node.js with winget now"
 if errorlevel 2 goto stop
 winget install --id OpenJS.NodeJS.LTS -e --source winget
 call :node && goto ready
 echo.
-echo Chua co Node.js 24.3. Hay cai tu https://nodejs.org roi mo lai file nay.
+echo Node.js 24.3 is still missing. Install it from https://nodejs.org, then open this file again.
 goto stop
 
 :ready
 if exist node_modules\@mtcute\node goto run
-echo Dang tai thu vien, chi lan dau moi can...
+echo Downloading libraries, first run only...
 call npm ci --omit=dev --no-fund --no-audit --no-update-notifier --loglevel=error
 if errorlevel 1 (
-  echo Tai thu vien khong thanh cong. Hay kiem tra mang roi mo lai file nay.
+  echo Could not download the libraries. Check your connection, then open this file again.
   goto stop
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File create-shortcut.ps1

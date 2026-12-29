@@ -1,74 +1,72 @@
 # ecloud
 
-Một ổ đĩa trong Windows mà dữ liệu nằm trên Telegram của chính bạn, đã mã hoá trước khi gửi.
+A Windows drive whose files live on your own Telegram account, encrypted before they leave your PC.
 
-*A Windows drive backed by your own Telegram account, end-to-end encrypted. The interface is in Vietnamese.*
+## What it does
 
-## Có gì
+- **A drive in File Explorer.** Every folder and path is there, but the files are not stored on your PC. Opening a file fetches only the pieces being read. Other programs, including AI assistants running on your PC, read it like any other drive.
+- **Create, edit, rename and delete** as on a normal disk. If the connection drops or the PC shuts down midway, sending resumes next time.
+- **End-to-end encryption** with AES-256-GCM. Telegram sees neither the contents nor the file names.
+- **No server and no other account.** The catalogue of file and folder names stays on your PC and is backed up to Telegram automatically, also encrypted.
+- [MIT](LICENSE) license.
 
-- **Một ổ đĩa trong File Explorer.** Thấy đủ thư mục và đường dẫn, nhưng file không nằm sẵn trong máy. Mở file nào thì chỉ lấy phần cần đọc. Phần mềm khác, kể cả trợ lý AI chạy trên máy, đọc nó như một ổ bình thường.
-- **Tạo, sửa, đổi tên, xoá** như trên ổ cứng. Đứt mạng hay tắt máy giữa chừng thì lần sau gửi tiếp.
-- **Mã hoá đầu-cuối** bằng AES-256-GCM. Telegram không thấy nội dung lẫn tên file.
-- **Không cần máy chủ hay tài khoản nào khác.** Sổ ghi tên file và thư mục nằm trên máy bạn, và được tự sao lưu lên Telegram, cũng đã mã hoá.
-- Giấy phép [MIT](LICENSE).
+## Before you start
 
-## Cần biết trước khi dùng
+- This is a personal project, not affiliated with Telegram. If Telegram blocks your account you can lose the whole store, so read [Keep your store safe](#keep-your-store-safe).
+- **If you lose the recovery code and your PC breaks, nobody can open your files again.**
+- Speed depends on Telegram and your connection. Code projects with thousands of small files are better kept on a real disk.
+- Open the store on one PC at a time.
 
-- Đây là dự án cá nhân, không liên quan tới Telegram. Tài khoản Telegram bị khoá thì có thể mất cả kho, hãy xem [Giữ kho an toàn](#giữ-kho-an-toàn).
-- **Mất mã khôi phục và hỏng máy thì không ai mở lại được file.**
-- Tốc độ phụ thuộc Telegram và đường mạng. Dự án code có hàng nghìn file nhỏ thì nên để trên ổ cứng.
-- Mỗi lúc chỉ mở kho trên một máy.
+## Install
 
-## Cài đặt
+You need Windows 10 or 11 and a Telegram account. ecloud asks before installing anything else it needs.
 
-Cần Windows 10/11 và một tài khoản Telegram. Những thứ khác ecloud tự hỏi rồi cài.
+1. Get the code: click **Code → Download ZIP** and extract it, or run `git clone https://github.com/huyhoang-ec/ecloud.git`. Put the folder somewhere permanent.
+2. Double-click **`ecloud.cmd`**.
 
-1. Tải mã nguồn: bấm **Code → Download ZIP** rồi giải nén, hoặc `git clone https://github.com/huyhoang-ec/ecloud.git`. Đặt thư mục ở chỗ cố định.
-2. Bấm đúp **`ecloud.cmd`**.
+The first time, the ecloud window takes you through each step:
 
-Lần đầu, cửa sổ ecloud đi cùng bạn qua từng bước:
+1. Install [Node.js](https://nodejs.org), [WinFsp](https://winfsp.dev) and [rclone](https://rclone.org) if they are missing. All three are free.
+2. Create an `API_ID` and `API_HASH`. ecloud opens [my.telegram.org](https://my.telegram.org) and tells you what to do. Telegram requires every user to have their own pair, so this step cannot be skipped.
+3. Sign in to Telegram with your phone number and the code it sends you.
+4. Store your **recovery code**, then type its last 4 characters to confirm.
 
-1. Cài [Node.js](https://nodejs.org), [WinFsp](https://winfsp.dev) và [rclone](https://rclone.org) nếu máy chưa có. Cả ba đều miễn phí.
-2. Tạo `API_ID` và `API_HASH`. ecloud tự mở trang [my.telegram.org](https://my.telegram.org) và chỉ cách làm. Telegram yêu cầu mỗi người dùng cặp của riêng mình, nên bước này không bỏ qua được.
-3. Đăng nhập Telegram bằng số điện thoại và mã xác nhận.
-4. Cất **mã khôi phục**, rồi gõ lại 4 ký tự cuối để xác nhận.
+The drive then appears, along with an **ecloud** shortcut on your Desktop. From then on, just open the shortcut; it asks nothing more. Closing the ecloud window turns the drive off.
 
-Xong là ổ đĩa hiện ra, và ngoài màn hình có biểu tượng **ecloud**. Những lần sau chỉ cần mở biểu tượng đó, không phải nhập gì nữa. Đóng cửa sổ ecloud là tắt ổ.
+The drive uses the letter `E:`, or the next free one if `E:` is taken. If you move the ecloud folder, run `create-shortcut.cmd` again.
 
-Ổ dùng chữ `E:`, hoặc chữ trống kế tiếp nếu `E:` đã có người dùng. Chuyển thư mục ecloud sang chỗ khác thì chạy lại `create-shortcut.cmd`.
+## Keep your store safe
 
-## Giữ kho an toàn
+Each time it opens, ecloud checks steps 2 and 3 and reminds you if one is not done.
 
-Mỗi lần mở, ecloud kiểm tra mục 2 và 3, việc nào chưa làm thì nhắc.
+1. **Keep the recovery code in two places outside this PC**, for example on paper and in a password manager. Never send it in a chat.
+2. **Turn on two-step verification** in Telegram: *Settings → Privacy and Security → Two-Step Verification*.
+3. **Add a spare account.** In Telegram, open the channel that holds the store (named `ecloud storage` at first), add another account of your own, and make it an admin allowed to post, edit and delete messages and to add admins. This only works while you can still get into your main account.
+4. **Keep another copy of anything you cannot afford to lose**, for example on an external disk. If Telegram blocks the channel itself, the spare account cannot get in either.
+5. **Do not delete the channel or any message in it.** Each message is a piece of a file.
 
-1. **Cất mã khôi phục ở hai nơi ngoài máy này**, ví dụ ghi ra giấy và lưu trong trình quản lý mật khẩu. Đừng gửi mã qua chat.
-2. **Bật mật khẩu hai lớp** trong Telegram: *Cài đặt → Quyền riêng tư và Bảo mật → Xác minh hai bước*.
-3. **Thêm một tài khoản dự phòng.** Mở kênh chứa kho trên Telegram (lúc đầu tên là `Kho ecloud`), thêm một tài khoản khác của chính bạn, đặt làm quản trị viên và cho quyền đăng, sửa, xoá tin nhắn, thêm quản trị viên. Phải làm khi tài khoản chính còn vào được.
-4. **Thứ không thể mất thì giữ thêm một bản ở nơi khác**, như ổ cứng rời. Telegram khoá cả kênh thì tài khoản dự phòng cũng không vào được.
-5. **Đừng xoá kênh hay tin nhắn trong đó.** Mỗi tin nhắn là một phần của file.
+**If your main account is blocked:** close ecloud, delete `edrive.session` and any `edrive.session-*` files in `%LOCALAPPDATA%\ecloud`, open ecloud again and sign in with the spare account. On a new PC, install as usual, sign in with the spare account and enter the recovery code.
 
-**Tài khoản chính bị khoá:** đóng ecloud, xoá `edrive.session` cùng các file `edrive.session-*` trong `%LOCALAPPDATA%\ecloud`, mở lại rồi đăng nhập bằng tài khoản dự phòng. Trên máy mới thì cài như bình thường, đăng nhập bằng tài khoản dự phòng và nhập mã khôi phục.
+## Using it
 
-## Khi dùng
+- A file you copy in is only certain to be in the store once the window says `Saved to the store`.
+- To change the drive letter, or the location or size of the cache, see `.env.example`. The cache holds **decrypted** copies of recently opened files, so keep it where other people cannot read it.
+- Your sign-in and the catalogue are in `%LOCALAPPDATA%\ecloud`. To stop using ecloud on a PC, delete that folder, then end the session under Devices in Telegram.
 
-- File vừa chép vào chỉ chắc chắn đã lên kho khi cửa sổ báo `Đã lưu lên kho`.
-- Muốn đổi chữ cái ổ đĩa, chỗ để vùng tạm hay dung lượng vùng tạm thì xem `.env.example`. Vùng tạm chứa bản **đã giải mã** của file vừa mở, nên đừng đặt ở nơi người khác đọc được.
-- Thông tin đăng nhập và sổ nằm trong `%LOCALAPPDATA%\ecloud`. Muốn thôi dùng trên một máy thì xoá thư mục đó, rồi kết thúc phiên trong phần Thiết bị của Telegram.
+**New or broken PC:** install as above. ecloud finds the store on Telegram and asks for the recovery code.
 
-**Đổi máy hoặc hỏng máy:** cài lại như trên. ecloud tự tìm kho trên Telegram và hỏi mã khôi phục.
+**See the recovery code again** on a PC that already uses the store: `npm run code`
 
-**Xem lại mã khôi phục** trên máy đang dùng: `npm run code`
-
-**Lỡ xoá hoặc ghi đè:** file biến mất khỏi ổ nhưng dữ liệu vẫn còn trên Telegram, không bị dọn tự động. Đóng ecloud rồi chạy:
+**Deleted or overwrote something by mistake:** the file leaves the drive but its data stays on Telegram and is never cleaned up automatically. Close ecloud, then run:
 
 ```
-npm run undelete            xem những thứ bị xoá gần nhất
-npm run undelete -- 123     lấy lại thứ mang số 123
+npm run undelete            list the latest deletions
+npm run undelete -- 123     bring back number 123
 ```
 
-**Báo "Kho vừa được dùng trên máy khác":** nếu máy này không có thay đổi riêng thì chỉ cần mở lại. Nếu có, ecloud dừng để không mất file nào. Hãy đóng ecloud ở máy kia, chép các file mới của máy này ra ngoài, đổi tên `%LOCALAPPDATA%\ecloud\catalog.db` để giữ lại, mở ecloud để lấy sổ mới nhất, rồi chép các file đó vào lại. File chưa có bản nào ở ngoài thì vẫn nằm trên Telegram, và sổ vừa đổi tên biết chỗ của chúng.
+**"The store was just used on another PC":** if this PC has no changes of its own, just open ecloud again. If it does, ecloud stops so that no file is lost. Close ecloud on the other PC, copy this PC's new files somewhere else, rename `%LOCALAPPDATA%\ecloud\catalog.db` to keep it, open ecloud to fetch the latest catalogue, then copy those files back in. Files you have no other copy of are still on Telegram, and the renamed catalogue knows where they are.
 
-## Dành cho người sửa code
+## For developers
 
 ```
 npm ci
@@ -77,6 +75,6 @@ npm test
 npm run test:drive
 ```
 
-`src/gate.ts` lo đăng nhập và khôi phục, `src/catalog.ts` là sổ (SQLite), `src/store.ts` lo cây thư mục cùng việc đọc ghi, `src/server.ts` là cổng WebDAV nội bộ, còn rclone và WinFsp hiện nó thành ổ đĩa. Bài thử dùng Telegram giả, không đụng tới kho của bạn. Riêng `test:drive` còn dựng một ổ `X:` thật trong khoảng một phút.
+`src/gate.ts` handles sign-in and recovery, `src/catalog.ts` is the catalogue (SQLite), `src/store.ts` handles the folder tree and all reading and writing, and `src/server.ts` is the local WebDAV endpoint that rclone and WinFsp turn into a drive. The tests use a fake Telegram and never touch your store. `test:drive` also creates a real `X:` drive for about a minute.
 
-Những chữ `edrive` còn lại trong code là tên cũ của dự án. **Đừng đổi**: chìa mã hoá và phiên đăng nhập phụ thuộc vào chúng.
+The word `edrive` that remains in the code is the project's old name. **Do not change it**: the encryption keys and the saved session depend on it.

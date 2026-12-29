@@ -1,5 +1,5 @@
-// Sổ của kho: thư mục, file, và mỗi đoạn của file nằm ở tin nhắn nào. Nằm trong một file SQLite trên máy này,
-// và được backup.ts chép lên Telegram. Không có gì bị xoá hẳn: xoá và ghi đè chỉ đánh dấu bản cũ.
+// The catalogue: folders, files, and which message holds each part of a file. It lives in one SQLite file on this PC
+// and backup.ts copies it to Telegram. Nothing is ever really removed: deleting and overwriting only mark the old version.
 import { DatabaseSync } from 'node:sqlite'
 import type { Item } from './item.ts'
 
@@ -7,10 +7,10 @@ export interface Part {
   no: number
   messageId: number
   size: number
-  hash: string // SHA-256 của bản nằm trên Telegram
+  hash: string // SHA-256 of what is stored on Telegram
 }
 
-// Đoạn đã gửi lên Telegram mà file của nó chưa ghi xong vào sổ.
+// A part already on Telegram whose file is not in the catalogue yet.
 export interface Sent {
   messageId: number
   hash: string
@@ -65,7 +65,7 @@ export function openCatalog(file: string) {
   const set = (key: string, value: string | number) => void sql.set.run(key, String(value))
   const revision = () => Number(get('revision') ?? 0)
 
-  // Ghi đủ tất cả, hoặc không ghi gì.
+  // Write everything or nothing.
   const atomic = <T,>(job: () => T): T => {
     db.exec('begin immediate')
     try {
@@ -96,7 +96,7 @@ export function openCatalog(file: string) {
     addFolder: (parentId: number, name: string) =>
       change(() => Number(sql.addNode.run(parentId, name, 'folder', 0, Date.now()).lastInsertRowid)),
 
-    // replaced: file cũ phải nhường chỗ, nếu có.
+    // replaced: the old file that has to make way, if any.
     addFile: (parentId: number, name: string, size: number, parts: Part[], replaced?: number) => change(() => {
       drop(replaced)
       const id = Number(sql.addNode.run(parentId, name, 'file', size, Date.now()).lastInsertRowid)
@@ -107,7 +107,7 @@ export function openCatalog(file: string) {
       return id
     }),
 
-    // Chuyển chỗ, đổi tên, hoặc lấy lại từ những thứ đã xoá.
+    // Move, rename, or bring back something deleted.
     place: (id: number, parentId: number, name: string, replaced?: number) => change(() => {
       drop(replaced)
       sql.place.run(parentId, name, id)
@@ -129,7 +129,7 @@ export function openCatalog(file: string) {
       channelId: Number(get('channel')),
     }),
 
-    // Thay cả sổ bằng một bản sao lưu.
+    // Replace the whole catalogue with a backup.
     load: ({ nodes, parts, channelId }: Snapshot) => atomic(() => {
       db.exec('delete from nodes; delete from parts; delete from sent')
       for (const n of nodes) sql.loadNode.run(n.id, n.parentId, n.name, n.kind, n.size, n.encrypted ? 1 : 0, n.createdAt, n.deletedAt)

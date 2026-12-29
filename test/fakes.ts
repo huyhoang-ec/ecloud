@@ -1,4 +1,4 @@
-// Telegram giả nằm trong bộ nhớ. Mã hoá và sổ thì dùng đồ thật.
+// A fake Telegram in memory. Encryption and the catalogue are the real ones.
 import type { BackupTelegram } from '../src/backup.ts'
 import { seal, type Purpose } from '../src/crypto.ts'
 import type { Doors } from '../src/gate.ts'
@@ -11,10 +11,10 @@ export function fakeTelegram() {
   const state = {
     messages,
     titles: new Map<number, string>(),
-    fetched: 0, // số byte đã kéo về
-    sent: 0, // số đoạn đã gửi
-    sendLimit: Infinity, // gửi được chừng này đoạn thì đứt mạng
-    broken: 0, // số lần đọc sắp tới sẽ lỗi
+    fetched: 0, // bytes fetched
+    sent: 0, // parts sent
+    sendLimit: Infinity, // the connection drops after this many parts
+    broken: 0, // how many of the next reads will fail
   }
   let next = 1
   const session = () => {
@@ -32,7 +32,7 @@ export function fakeTelegram() {
       backupName: (check) => `ecloud-backup-${check}.bin`,
       async createChannel() {
         channel = state.titles.size + 1
-        state.titles.set(channel, 'Kho ecloud')
+        state.titles.set(channel, 'ecloud storage')
         return channel
       },
       openChannel: async (id) => { channel = id },
@@ -42,7 +42,7 @@ export function fakeTelegram() {
       },
       async *backupsIn(id) { yield* backups(id) },
       async send(data: Uint8Array<ArrayBuffer>, purpose: Purpose = 'part', name: string = 'x.bin') {
-        if (purpose === 'part' && state.sent >= state.sendLimit) throw new Error('đứt mạng')
+        if (purpose === 'part' && state.sent >= state.sendLimit) throw new Error('connection lost')
         if (purpose === 'part') state.sent++
         const out: Uint8Array[] = []
         for await (const piece of seal((async function* () { yield data })(), data.length, purpose)) out.push(piece)
@@ -55,7 +55,7 @@ export function fakeTelegram() {
       range: (id) => async (offset, limit) => {
         if (state.broken > 0) {
           state.broken--
-          throw new Error('đứt mạng')
+          throw new Error('connection lost')
         }
         const data = messages.get(id)!.data.subarray(offset, offset + limit)
         state.fetched += data.length

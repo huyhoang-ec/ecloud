@@ -1,11 +1,11 @@
-// Mã hoá đầu-cuối: khoá và mở dữ liệu ngay trên máy này. Telegram chỉ thấy bản đã mã hoá.
+// End-to-end encryption: data is locked and unlocked on this PC. Telegram only ever sees the encrypted form.
 //
-// Từ chìa chính, mỗi đoạn có một khoá con riêng: HKDF-SHA-256(chìa chính, salt ngẫu nhiên).
-// Đoạn được chia thành khối 256 KB, mỗi khối mã hoá bằng AES-256-GCM và có tem 16 byte chống sửa.
+// Every part gets its own key, derived from the master key: HKDF-SHA-256(master key, random salt).
+// A part is split into 256 KB blocks. Each block is encrypted with AES-256-GCM and carries a 16-byte tag against tampering.
 //
-//   | phiên bản (1 byte) | salt (32 byte) | khối 1 + tem | khối 2 + tem | ... |
+//   | version (1 byte) | salt (32 bytes) | block 1 + tag | block 2 + tag | ... |
 //
-// Nonce của mỗi khối là số thứ tự, kèm dấu "khối cuối". Nhờ vậy đảo khối, bớt khối hay cắt đuôi đều bị phát hiện.
+// The nonce of a block is its number plus a "last block" mark, so reordered, missing or cut-off blocks are all detected.
 
 import type { webcrypto } from 'node:crypto'
 
@@ -18,17 +18,17 @@ const BLOCK = 256 * 1024
 
 type Bytes = Uint8Array<ArrayBuffer>
 export type Source = AsyncIterable<Uint8Array>
-export type Purpose = 'part' | 'backup' // mỗi loại dữ liệu có khoá riêng, không tráo cho nhau được
+export type Purpose = 'part' | 'backup' // each kind of data has its own key, so one cannot be passed off as the other
 
 let master: CryptoKey | undefined
 
-// Chìa chính của kho, đặt một lần khi mở kho.
+// The master key of the store, set once when the store opens.
 export function useMaster(key: CryptoKey): void {
   master = key
 }
 
 function derive(salt: Bytes, purpose: Purpose): Promise<CryptoKey> {
-  if (!master) throw new Error('Kho chưa được mở khoá')
+  if (!master) throw new Error('The store is still locked')
   const info = new TextEncoder().encode(`edrive ${purpose} v1`)
   return crypto.subtle.deriveKey(
     { name: 'HKDF', hash: 'SHA-256', salt, info },
@@ -49,10 +49,10 @@ function nonce(index: number, last: boolean): Bytes {
 const countBlocks = (size: number) => Math.ceil(size / BLOCK)
 const blockSize = (size: number, index: number) => Math.min(BLOCK, size - index * BLOCK)
 
-// Dung lượng sau khi mã hoá.
+// Size after encryption.
 export const sealedSize = (size: number) => HEADER + size + TAG * countBlocks(size)
 
-// Lấy đúng số byte cần, dù nguồn đưa từng mẩu to nhỏ khác nhau.
+// Take exactly the bytes needed, however the source slices them.
 function reader(source: Source) {
   const iterator = source[Symbol.asyncIterator]()
   let rest: Uint8Array = new Uint8Array(0)
@@ -65,7 +65,7 @@ function reader(source: Source) {
     async take(size: number): Promise<Bytes> {
       const out = new Uint8Array(size)
       for (let filled = 0; filled < size; ) {
-        if (rest.length === 0 && !(await more())) throw new Error('dữ liệu bị thiếu')
+        if (rest.length === 0 && !(await more())) throw new Error('data is missing')
         const piece = rest.subarray(0, size - filled)
         out.set(piece, filled)
         rest = rest.subarray(piece.length)
@@ -75,7 +75,7 @@ function reader(source: Source) {
     },
     async end(): Promise<void> {
       while (rest.length === 0) if (!(await more())) return
-      throw new Error('dữ liệu bị thừa')
+      throw new Error('unexpected extra data')
     },
     close: () => iterator.return?.(),
   }
@@ -84,7 +84,7 @@ function reader(source: Source) {
 export async function* seal(source: Source, size: number, purpose: Purpose = 'part'): AsyncGenerator<Bytes> {
   const input = reader(source)
   try {
-    const salt = crypto.getRandomValues(new Uint8Array(SALT)) // gửi lại lần nào là salt mới lần đó
+    const salt = crypto.getRandomValues(new Uint8Array(SALT)) // a new salt every time, even when sending the same data again
     const key = await derive(salt, purpose)
     yield new Uint8Array([VERSION, ...salt])
     const blocks = countBlocks(size)
@@ -98,19 +98,19 @@ export async function* seal(source: Source, size: number, purpose: Purpose = 'pa
   }
 }
 
-// Chỉ đưa ra những khối đã kiểm tra tem.
+// Only blocks whose tag has been checked are handed out.
 export async function* unseal(source: Source, size: number, purpose: Purpose = 'part'): AsyncGenerator<Bytes> {
   const input = reader(source)
   try {
     const header = await input.take(HEADER)
-    if (header[0] !== VERSION) throw new Error('dữ liệu không đúng định dạng mã hoá')
+    if (header[0] !== VERSION) throw new Error('not in the encrypted format')
     const key = await derive(header.slice(1), purpose)
     const blocks = countBlocks(size)
     for (let i = 0; i < blocks; i++) {
       const sealed = await input.take(blockSize(size, i) + TAG)
       const plain = await crypto.subtle
         .decrypt({ name: 'AES-GCM', iv: nonce(i, i === blocks - 1) }, key, sealed)
-        .catch(() => { throw new Error('dữ liệu đã bị sửa hoặc sai chìa khoá') })
+        .catch(() => { throw new Error('data was altered, or this is the wrong key') })
       yield new Uint8Array(plain)
     }
     await input.end()
@@ -119,20 +119,20 @@ export async function* unseal(source: Source, size: number, purpose: Purpose = '
   }
 }
 
-// Mở riêng khoảng từ a đến trước b, không cần đi từ đầu đoạn. Dùng để đọc một phần file.
-// Mỗi khối có tem riêng, nên phần được đưa ra vẫn là phần đã kiểm tra.
+// Open just the range from a up to b without starting at the beginning of the part. Used to read a piece of a file.
+// Every block has its own tag, so whatever is handed out has still been checked.
 export function unsealAt(read: (a: number, b: number) => Promise<Bytes>, size: number) {
   let key: Promise<CryptoKey> | undefined
   const openKey = async () => {
     const header = await read(0, HEADER)
-    if (header[0] !== VERSION) throw new Error('dữ liệu không đúng định dạng mã hoá')
+    if (header[0] !== VERSION) throw new Error('not in the encrypted format')
     return derive(header.slice(1), 'part')
   }
   const blocks = countBlocks(size)
   return async (a: number, b: number): Promise<Bytes> => {
     key ??= openKey()
     key.catch(() => { key = undefined })
-    const opening = key // lấy khoá và lấy dữ liệu cùng lúc, đỡ một lượt chờ mạng
+    const opening = key // derive the key and fetch the data together, saving one network wait
     const first = Math.floor(a / BLOCK)
     const last = Math.floor((b - 1) / BLOCK)
     const out = new Uint8Array(b - a)
@@ -142,7 +142,7 @@ export function unsealAt(read: (a: number, b: number) => Promise<Bytes>, size: n
       const [sealed, opened] = await Promise.all([read(at, at + blockSize(size, i) + TAG), opening])
       const plain = new Uint8Array(await crypto.subtle
         .decrypt({ name: 'AES-GCM', iv: nonce(i, i === blocks - 1) }, opened, sealed)
-        .catch(() => { throw new Error('dữ liệu đã bị sửa hoặc sai chìa khoá') }))
+        .catch(() => { throw new Error('data was altered, or this is the wrong key') }))
       const start = i * BLOCK
       out.set(plain.subarray(Math.max(0, a - start), b - start), Math.max(0, start - a))
     }))
@@ -150,7 +150,7 @@ export function unsealAt(read: (a: number, b: number) => Promise<Bytes>, size: n
   }
 }
 
-// Mở một dữ liệu nhỏ nằm trọn trong bộ nhớ, như ảnh thu nhỏ hay bản sao lưu.
+// Open something small that fits in memory, such as a backup.
 export async function unsealSmall(sealed: Uint8Array, purpose: Purpose = 'part'): Promise<Blob> {
   const body = sealed.length - HEADER
   const size = body - TAG * Math.ceil(body / (BLOCK + TAG))

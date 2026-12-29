@@ -1,11 +1,11 @@
-// Chìa chính của kho: 160 bit ngẫu nhiên. Viết thành chữ thì đó là mã khôi phục.
+// The master key of the store: 160 random bits. Written out as letters it is the recovery code.
 import type { webcrypto } from 'node:crypto'
 
 type CryptoKey = webcrypto.CryptoKey
 export type Secret = Uint8Array<ArrayBuffer>
 
 const SIZE = 20
-const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // bỏ các chữ dễ nhìn nhầm: I, L, O, U
+const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // without letters that are easily misread: I, L, O, U
 
 export const newSecret = (): Secret => crypto.getRandomValues(new Uint8Array(SIZE))
 
@@ -26,7 +26,7 @@ export function readCode(code: string): Secret | null {
 export const open = (secret: Secret): Promise<CryptoKey> =>
   crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey', 'deriveBits'])
 
-// Dấu của chìa, để biết mã khôi phục có đúng kho này không. Từ dấu không suy ngược ra chìa được.
+// A fingerprint of the key, to tell whether a recovery code fits this store. The key cannot be worked out from it.
 export async function checkOf(master: CryptoKey): Promise<string> {
   const info = new TextEncoder().encode('edrive check v1')
   const bits = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info }, master, 128)
