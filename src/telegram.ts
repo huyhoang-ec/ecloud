@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { ReadableStream } from 'node:stream/web'
 import { InputMedia, TelegramClient } from '@mtcute/node'
+import type { Safety } from './advice.ts'
 import { seal, sealedSize, type Purpose } from './crypto.ts'
 import { HOME } from './secrets.ts'
 
@@ -93,8 +94,8 @@ export async function createChannel(): Promise<number> {
 }
 
 export async function openChannel(id: number): Promise<void> {
-  // Máy mới chưa biết kênh này thì tìm trong danh sách trò chuyện.
-  const known = await tg.resolvePeer(id).then(() => true, () => false)
+  // Máy mới, hoặc vừa đổi sang tài khoản dự phòng, thì chưa vào được kênh ngay: tìm trong danh sách trò chuyện.
+  const known = await tg.getChat(id).then(() => true, () => false)
   if (!known) {
     await tg.findDialogs(id).catch(() => {
       throw new Error('Tài khoản Telegram này không có kênh chứa file của kho')
@@ -119,17 +120,28 @@ export async function* backupsIn(channelId: number): AsyncGenerator<BackupMessag
   }
 }
 
-// Tài khoản này có kho nào không? Nhận ra kho nhờ bản sao lưu bên trong, nên đổi tên kênh cũng không sao.
-export async function findStore(): Promise<(BackupMessage & { channelId: number }) | null> {
-  let newest: (BackupMessage & { channelId: number }) | null = null
+export type FoundStore = BackupMessage & { channelId: number }
+
+// Các kho tài khoản này vào được, mới nhất trước. Nhận ra kho nhờ bản sao lưu bên trong, nên đổi tên kênh cũng không sao.
+// Tính cả kênh mà tài khoản chỉ là quản trị viên, để tài khoản dự phòng cũng mở được kho.
+export async function findStores(): Promise<FoundStore[]> {
+  const found: FoundStore[] = []
   for await (const { peer } of tg.iterDialogs()) {
-    if (peer.type !== 'chat' || peer.chatType !== 'channel' || !peer.isCreator) continue
+    if (peer.type !== 'chat' || peer.chatType !== 'channel' || !(peer.isCreator || peer.isAdmin)) continue
     for await (const backup of backupsIn(peer.id)) {
-      if (!newest || backup.date > newest.date) newest = { ...backup, channelId: peer.id }
+      found.push({ ...backup, channelId: peer.id })
       break
     }
   }
-  return newest
+  return found.sort((a, b) => b.date.getTime() - a.date.getTime())
+}
+
+export async function safety(): Promise<Safety> {
+  const [password, admins] = await Promise.all([
+    tg.call({ _: 'account.getPassword' }),
+    tg.getChatMembers(channel, { type: 'admins' }),
+  ])
+  return { twoStep: Boolean(password.hasPassword), spareAdmin: admins.filter((admin) => !admin.user.isBot).length > 1 }
 }
 
 // Đồng hồ báo động: mỗi lần có tiến triển thì gọi alive() để đếm lại từ đầu.

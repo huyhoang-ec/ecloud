@@ -42,13 +42,14 @@ export function undelete(catalog: Catalog, id: number): number {
 }
 
 if (import.meta.main) {
-  const { catalogFile, letter } = await import('./config.ts')
+  const { catalogFile, wantedLetter } = await import('./config.ts')
+  const { letterFor } = await import('./letter.ts')
   const id = process.argv[2]
-  if (id && existsSync(letter + '\\')) {
+  const catalog = openCatalog(catalogFile)
+  if (id && existsSync(letterFor(catalog, wantedLetter) + '\\')) {
     console.error('Hãy đóng cửa sổ ecloud trước')
     process.exit(1)
   }
-  const catalog = openCatalog(catalogFile)
   if (id) console.log(`Đã lấy lại ${undelete(catalog, Number(id))} mục. Mở ecloud để xem.`)
   else {
     const lost = catalog.items().filter((i) => i.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!)

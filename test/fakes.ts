@@ -36,9 +36,9 @@ export function fakeTelegram() {
         return channel
       },
       openChannel: async (id) => { channel = id },
-      async findStore() {
+      async findStores() {
         const found = [...state.titles.keys()].flatMap((id) => backups(id).slice(0, 1).map((b) => ({ ...b, channelId: id })))
-        return found.sort((a, b) => b.id - a.id)[0] ?? null
+        return found.sort((a, b) => b.id - a.id)
       },
       async *backupsIn(id) { yield* backups(id) },
       async send(data: Uint8Array<ArrayBuffer>, purpose: Purpose = 'part', name: string = 'x.bin') {

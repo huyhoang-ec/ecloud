@@ -6,7 +6,7 @@ Một ổ đĩa trong Windows mà dữ liệu nằm trên Telegram của chính 
 
 ## Có gì
 
-- **Ổ `E:` trong File Explorer.** Thấy đủ thư mục và đường dẫn, nhưng file không nằm sẵn trong máy. Mở file nào thì chỉ lấy phần cần đọc. Phần mềm khác, kể cả trợ lý AI chạy trên máy, đọc nó như một ổ bình thường.
+- **Một ổ đĩa trong File Explorer.** Thấy đủ thư mục và đường dẫn, nhưng file không nằm sẵn trong máy. Mở file nào thì chỉ lấy phần cần đọc. Phần mềm khác, kể cả trợ lý AI chạy trên máy, đọc nó như một ổ bình thường.
 - **Tạo, sửa, đổi tên, xoá** như trên ổ cứng. Đứt mạng hay tắt máy giữa chừng thì lần sau gửi tiếp.
 - **Mã hoá đầu-cuối** bằng AES-256-GCM. Telegram không thấy nội dung lẫn tên file.
 - **Không cần máy chủ hay tài khoản nào khác.** Sổ ghi tên file và thư mục nằm trên máy bạn, và được tự sao lưu lên Telegram, cũng đã mã hoá.
@@ -14,26 +14,40 @@ Một ổ đĩa trong Windows mà dữ liệu nằm trên Telegram của chính 
 
 ## Cần biết trước khi dùng
 
-- Đây là dự án cá nhân, không liên quan tới Telegram. Tài khoản Telegram bị khoá thì có thể mất cả kho, nên **thứ không thể mất hãy giữ thêm một bản ở nơi khác**.
+- Đây là dự án cá nhân, không liên quan tới Telegram. Tài khoản Telegram bị khoá thì có thể mất cả kho, hãy xem [Giữ kho an toàn](#giữ-kho-an-toàn).
 - **Mất mã khôi phục và hỏng máy thì không ai mở lại được file.**
 - Tốc độ phụ thuộc Telegram và đường mạng. Dự án code có hàng nghìn file nhỏ thì nên để trên ổ cứng.
 - Mỗi lúc chỉ mở kho trên một máy.
 
 ## Cài đặt
 
-Cần Windows 10/11, [Node.js 24](https://nodejs.org) trở lên và một tài khoản Telegram.
+Cần Windows 10/11 và một tài khoản Telegram. Những thứ khác ecloud tự hỏi rồi cài.
 
-```
-git clone https://github.com/huyhoang-ec/ecloud.git
-```
+1. Tải mã nguồn: bấm **Code → Download ZIP** rồi giải nén, hoặc `git clone https://github.com/huyhoang-ec/ecloud.git`. Đặt thư mục ở chỗ cố định.
+2. Bấm đúp **`ecloud.cmd`**.
 
-Bấm đúp `create-shortcut.cmd` để có biểu tượng **ecloud** ngoài màn hình, rồi mở biểu tượng đó. Lần đầu nó sẽ hỏi lần lượt:
+Lần đầu, cửa sổ ecloud đi cùng bạn qua từng bước:
 
-1. có cài hai phần mềm miễn phí [WinFsp](https://winfsp.dev) và [rclone](https://rclone.org) không;
-2. `API_ID` và `API_HASH`, lấy ở [my.telegram.org](https://my.telegram.org), mục *API development tools*;
-3. số điện thoại và mã đăng nhập Telegram.
+1. Cài [Node.js](https://nodejs.org), [WinFsp](https://winfsp.dev) và [rclone](https://rclone.org) nếu máy chưa có. Cả ba đều miễn phí.
+2. Tạo `API_ID` và `API_HASH`. ecloud tự mở trang [my.telegram.org](https://my.telegram.org) và chỉ cách làm. Telegram yêu cầu mỗi người dùng cặp của riêng mình, nên bước này không bỏ qua được.
+3. Đăng nhập Telegram bằng số điện thoại và mã xác nhận.
+4. Cất **mã khôi phục**, rồi gõ lại 4 ký tự cuối để xác nhận.
 
-Sau đó nó hiện **mã khôi phục**. Hãy cất mã ở nơi an toàn, ngoài máy này. Những lần sau không phải nhập gì nữa. Đóng cửa sổ ecloud là tắt ổ.
+Xong là ổ đĩa hiện ra, và ngoài màn hình có biểu tượng **ecloud**. Những lần sau chỉ cần mở biểu tượng đó, không phải nhập gì nữa. Đóng cửa sổ ecloud là tắt ổ.
+
+Ổ dùng chữ `E:`, hoặc chữ trống kế tiếp nếu `E:` đã có người dùng. Chuyển thư mục ecloud sang chỗ khác thì chạy lại `create-shortcut.cmd`.
+
+## Giữ kho an toàn
+
+Mỗi lần mở, ecloud kiểm tra mục 2 và 3, việc nào chưa làm thì nhắc.
+
+1. **Cất mã khôi phục ở hai nơi ngoài máy này**, ví dụ ghi ra giấy và lưu trong trình quản lý mật khẩu. Đừng gửi mã qua chat.
+2. **Bật mật khẩu hai lớp** trong Telegram: *Cài đặt → Quyền riêng tư và Bảo mật → Xác minh hai bước*.
+3. **Thêm một tài khoản dự phòng.** Mở kênh chứa kho trên Telegram (lúc đầu tên là `Kho ecloud`), thêm một tài khoản khác của chính bạn, đặt làm quản trị viên và cho quyền đăng, sửa, xoá tin nhắn, thêm quản trị viên. Phải làm khi tài khoản chính còn vào được.
+4. **Thứ không thể mất thì giữ thêm một bản ở nơi khác**, như ổ cứng rời. Telegram khoá cả kênh thì tài khoản dự phòng cũng không vào được.
+5. **Đừng xoá kênh hay tin nhắn trong đó.** Mỗi tin nhắn là một phần của file.
+
+**Tài khoản chính bị khoá:** đóng ecloud, xoá `edrive.session` cùng các file `edrive.session-*` trong `%LOCALAPPDATA%\ecloud`, mở lại rồi đăng nhập bằng tài khoản dự phòng. Trên máy mới thì cài như bình thường, đăng nhập bằng tài khoản dự phòng và nhập mã khôi phục.
 
 ## Khi dùng
 

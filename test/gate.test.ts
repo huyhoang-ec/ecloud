@@ -1,9 +1,11 @@
 // Lập kho, mở lại, đổi máy, hỏng máy, và dùng hai máy.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { advice } from '../src/advice.ts'
 import { openBackup } from '../src/backup.ts'
 import { openCatalog, type Catalog } from '../src/catalog.ts'
 import { enter } from '../src/gate.ts'
+import { letterFor } from '../src/letter.ts'
 import { undelete } from '../src/undelete.ts'
 import { API, fakeSecrets, fakeTelegram } from './fakes.ts'
 
@@ -14,11 +16,13 @@ const machine = (): Machine => ({ catalog: openCatalog(':memory:'), secrets: fak
 
 async function run(world: World, { catalog, secrets }: Machine, answers: Answer[]) {
   const said: string[] = []
+  const opened: string[] = []
   const say = (text: string) => void said.push(text)
   const telegram = world.session()
   const backup = openBackup(catalog, telegram, say)
   await enter({
     catalog, secrets, telegram, backup, say,
+    browse: (url) => void opened.push(url),
     async ask(question) {
       const answer = answers.shift()
       if (answer === undefined) assert.fail('hỏi thừa: ' + question)
@@ -26,7 +30,7 @@ async function run(world: World, { catalog, secrets }: Machine, answers: Answer[
     },
   })
   assert.equal(answers.length, 0, 'còn câu trả lời chưa dùng')
-  return { said: said.join('\n'), backup }
+  return { said: said.join('\n'), backup, opened }
 }
 const codeIn = (said: string) => /MÃ KHÔI PHỤC: +([0-9A-Z-]{39})/.exec(said)![1]!
 const last4 = (said: string) => codeIn(said).slice(-4)
@@ -36,10 +40,11 @@ const part = (messageId: number) => [{ no: 1, messageId, size: 5, hash: '' }]
 test('lập kho, mở lại, đổi máy, bản sao lưu hỏng, lập kho khác', async () => {
   const world = fakeTelegram()
   const home = machine()
-  const { said, backup } = await run(world, home, ['chữ', API, '123', 'f'.repeat(32), '123', API, '0912345678', 'XXXX', (s) => last4(s).toLowerCase()])
+  const { said, backup, opened } = await run(world, home, ['chữ', API, '123', 'f'.repeat(32), '123', API, '0912345678', 'XXXX', (s) => last4(s).toLowerCase()])
+  assert.deepEqual(opened, ['https://my.telegram.org']) // nhập sai nhiều lần cũng chỉ mở trang một lần
   const code = codeIn(said)
   const master = await home.secrets.getItem('master')
-  await run(world, home, ['0912345678']) // mở lại: không hỏi gì ngoài phần Telegram giả
+  assert.deepEqual((await run(world, home, ['0912345678'])).opened, []) // mở lại: không hỏi gì ngoài phần Telegram giả
 
   home.catalog.addFile(0, 'một.mp4', 5, part(1001))
   await backup.backUp()
@@ -69,6 +74,28 @@ test('lập kho, mở lại, đổi máy, bản sao lưu hỏng, lập kho khác
   assert.equal(other.catalog.get('channel'), '2')
   assert.equal(world.state.messages.size, count + 1)
   assert.notEqual(await other.secrets.getItem('master'), master)
+
+  // Tài khoản thấy cả hai kho: mã của kho nào thì mở đúng kho đó, dù kho kia mới hơn.
+  const third = machine()
+  await run(world, third, ['123', API, '0912345678', code])
+  assert.equal(third.catalog.get('channel'), '1')
+  assert.deepEqual(names(third.catalog), ['một.mp4'])
+})
+
+test('chữ cái ổ đĩa: tự chọn chữ trống một lần rồi giữ nguyên, kho cũ vẫn là E:', () => {
+  const fresh = openCatalog(':memory:')
+  assert.equal(letterFor(fresh, 'K:', () => ''), 'K:')
+  assert.equal(letterFor(fresh, undefined, () => 'C:\\ E:\\ F:\\'), 'G:')
+  assert.equal(letterFor(fresh, undefined, () => 'G:\\'), 'G:')
+  const old = openCatalog(':memory:')
+  old.set('channel', 1)
+  assert.equal(letterFor(old, undefined, () => 'E:\\'), 'E:')
+})
+
+test('lời nhắc an toàn chỉ hiện những việc chưa làm', () => {
+  assert.equal(advice({ twoStep: true, spareAdmin: true }).length, 0)
+  assert.match(advice({ twoStep: false, spareAdmin: true }).join(), /hai lớp/)
+  assert.doesNotMatch(advice({ twoStep: true, spareAdmin: false }).join(), /hai lớp/)
 })
 
 test('hai máy: máy kia vừa ghi thì lấy sổ mới, hai bên cùng ghi thì dừng lại', async () => {

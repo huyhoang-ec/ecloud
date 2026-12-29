@@ -1,6 +1,6 @@
 {
   "name": "ecloud",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,10 +8,10 @@
     "node": ">=24.3"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/main.ts",
+    "start": "node src/main.ts",
     "check": "tsc",
     "test": "node --test --test-skip-pattern=WinFsp test/*.test.ts",
-    "undelete": "node --env-file-if-exists=.env src/undelete.ts",
+    "undelete": "node src/undelete.ts",
     "code": "node src/show-code.ts",
     "test:drive": "node --test test/*.test.ts"
   },

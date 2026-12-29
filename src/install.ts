@@ -13,18 +13,22 @@ function findRclone(): string | null {
   return spawnSync('where', ['rclone'], { stdio: 'ignore' }).status === 0 ? 'rclone' : null
 }
 
+const NEEDED = [
+  { id: 'WinFsp.WinFsp', page: 'https://winfsp.dev', here: () => existsSync(join(PROGRAMS, 'WinFsp/bin/winfsp-x64.dll')) },
+  { id: 'Rclone.Rclone', page: 'https://rclone.org/downloads', here: () => findRclone() !== null },
+]
+
 // Trả về đường dẫn tới rclone.
 export async function prepare(ask: Ask): Promise<string> {
-  const missing = [
-    ...(existsSync(join(PROGRAMS, 'WinFsp/bin/winfsp-x64.dll')) ? [] : ['WinFsp.WinFsp']),
-    ...(findRclone() ? [] : ['Rclone.Rclone']),
-  ]
+  const missing = NEEDED.filter((one) => !one.here())
   if (missing.length > 0) {
-    const answer = await ask(`Cần cài thêm phần mềm miễn phí: ${missing.join(', ')}. Cài bằng winget? (y/n)`)
+    const names = missing.map((one) => one.id).join(', ')
+    const answer = await ask(`Cần cài thêm phần mềm miễn phí: ${names}. Cài bằng winget? Windows có thể hỏi quyền, hãy bấm Yes. (y/n)`)
     if (answer.toLowerCase() !== 'y') throw new Error('Chưa cài nên chưa chạy được ổ đĩa')
-    for (const id of missing) {
-      if (spawnSync('winget', ['install', '--id', id, '-e', '--source', 'winget'], { stdio: 'inherit' }).status !== 0) throw new Error('Không cài được ' + id)
+    for (const { id, page, here } of missing) {
+      spawnSync('winget', ['install', '--id', id, '-e', '--source', 'winget'], { stdio: 'inherit' })
+      if (!here()) throw new Error(`Không cài được ${id}. Hãy cài từ ${page} rồi mở lại ecloud.`)
     }
   }
-  return findRclone() ?? 'rclone'
+  return findRclone()!
 }
