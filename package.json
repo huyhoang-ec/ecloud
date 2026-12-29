@@ -2,6 +2,7 @@
   "name": "ecloud",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite app --port 5173 --strictPort --open",

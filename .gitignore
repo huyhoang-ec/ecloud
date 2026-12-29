@@ -1,5 +1,7 @@
 node_modules
 app/dist
+drive/dist
+drive/dist-test
 .env*
 !.env.example
 .vercel

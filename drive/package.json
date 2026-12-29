@@ -1,0 +1,20 @@
+{
+  "name": "ecloud-drive",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build --ssr src/main.ts --logLevel warn",
+    "start": "npm run build --silent && node --env-file-if-exists=../.env dist/main.js",
+    "test": "vite build --ssr test/drive.test.ts --outDir dist-test --logLevel warn && node --test dist-test/drive.test.js",
+    "check": "tsc -p ."
+  },
+  "dependencies": {
+    "@mtcute/node": "^0.32.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

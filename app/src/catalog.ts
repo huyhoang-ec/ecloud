@@ -145,6 +145,12 @@ export const createFolder = (parentId: number, name: string) =>
 export const addFile = (parentId: number, name: string, size: number, thumb: number | null, parts: Part[]) =>
   change('add_file', { parent: parent(parentId), name: clean(name), size, thumb, parts, encrypted: true })
 
+// Windows và nhiều phần mềm tạo file rỗng trước rồi mới ghi. File rỗng không có đoạn nào trên Telegram.
+export const addEmptyFile = async (parentId: number, name: string): Promise<Item> =>
+  toItem(unwrap(await supabase.from('nodes')
+    .insert({ parent_id: parent(parentId), name: clean(name), kind: 'file', size: 0, encrypted: true })
+    .select('*').single()) as Row)
+
 export const moveItem = (id: number, parentId: number, name: string) =>
   change('move_node', { node: id, parent: parent(parentId), name: clean(name) })
 

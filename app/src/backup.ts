@@ -84,6 +84,8 @@ function set(part: Partial<Status>): void {
   for (const listener of listeners) listener()
 }
 
+export const backupStatus = () => status
+
 export const useBackupStatus = () =>
   useSyncExternalStore(
     (listener) => {

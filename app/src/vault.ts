@@ -68,11 +68,17 @@ export async function lock(secret: Bytes, password: string): Promise<Vault> {
 
 // null là sai mật khẩu.
 export async function unlock(vault: Vault, password: string): Promise<CryptoKey | null> {
+  const secret = await unlockSecret(vault, password)
+  return secret && importMaster(secret)
+}
+
+// Như trên, nhưng đưa ra chính chìa chính. Chỉ ổ đĩa trên máy dùng, để cất chìa bằng khoá của Windows.
+export async function unlockSecret(vault: Vault, password: string): Promise<Bytes | null> {
   const key = await passwordKey(password, vault.kdf)
   const secret = await crypto.subtle
     .decrypt({ name: 'AES-GCM', iv: decode(vault.iv) }, key, decode(vault.box))
     .catch(() => null)
-  return secret && importMaster(new Uint8Array(secret))
+  return secret && new Uint8Array(secret)
 }
 
 // null là sai mã khôi phục.
