@@ -2,7 +2,7 @@
 # Opens ecloud.command like a new user on a Mac, up to the first Telegram question. What the window showed goes to first-run.log.
 set timeout 180
 log_user 0
-log_file -noappend first-run.log
+log_file -a -noappend first-run.log
 proc wait_for {text} {
   expect {
     -ex $text {}
