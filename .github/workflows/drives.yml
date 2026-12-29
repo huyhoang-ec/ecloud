@@ -8,13 +8,15 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
       - run: choco install winfsp rclone -y --no-progress
+      # Chocolatey puts a wrapper on the path, and stopping a wrapper leaves rclone running. Use rclone itself.
+      - run: (Get-ChildItem C:\ProgramData\chocolatey\lib\rclone.portable\tools -Recurse -Filter rclone.exe)[0].DirectoryName >> $env:GITHUB_PATH
       - run: npm ci
       - run: npm run test:drive
   mac:
@@ -23,7 +25,7 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -35,5 +37,6 @@ jobs:
       - name: First run on a Mac without Node.js
         run: |
           rm -rf node_modules
-          env -i HOME="$HOME" USER="$USER" TERM=xterm LANG=en_US.UTF-8 PATH=/usr/bin:/bin:/usr/sbin:/sbin expect test/mac-first-run.exp
-          cat ~/Desktop/eCloud.command
+          env -i HOME="$HOME" USER="$USER" TERM=xterm LANG=en_US.UTF-8 PATH=/usr/bin:/bin:/usr/sbin:/sbin expect test/mac-first-run.exp || failed=1
+          cat first-run.log ~/Desktop/eCloud.command
+          exit ${failed:-0}

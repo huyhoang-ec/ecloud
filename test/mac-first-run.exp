@@ -1,11 +1,22 @@
 #!/usr/bin/expect
-# Opens ecloud.command like a new user on a Mac, up to the first Telegram question.
-set timeout 300
-proc fail {} { puts "\nFAILED"; exit 1 }
-expect_after { timeout fail eof fail }
+# Opens ecloud.command like a new user on a Mac, up to the first Telegram question. What the window showed goes to first-run.log.
+set timeout 180
+log_user 0
+log_file -noappend first-run.log
+proc wait_for {text} {
+  expect {
+    -ex $text {}
+    timeout { send_log "\nFAILED: waited too long for $text\n"; exit 1 }
+    eof { send_log "\nFAILED: closed before $text\n"; exit 1 }
+  }
+}
 spawn bash ecloud.command
-expect "(y/n): " { send "y\r" }
-expect "1 = English" { send "2\r" }
-expect "rclone.org" { expect "(y/n)" { send "y\r" } }
-expect "API_ID: "
-puts "\nOK"
+wait_for "(y/n): "
+send "y\r"
+wait_for "1 = English"
+send "2\r"
+wait_for "rclone.org"
+wait_for "(y/n)"
+send "y\r"
+wait_for "API_ID: "
+exit 0
