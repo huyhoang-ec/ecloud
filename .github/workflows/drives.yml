@@ -1,0 +1,39 @@
+# Tries ecloud on real Macs, both Apple and Intel, and on a real Windows PC. No Telegram account or key is used.
+name: Real drives
+on:
+  push:
+    paths-ignore: ['**.md']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: choco install winfsp rclone -y --no-progress
+      - run: npm ci
+      - run: npm run test:drive
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - name: First run on a Mac without Node.js
+        run: |
+          rm -rf node_modules
+          env -i HOME="$HOME" USER="$USER" TERM=xterm LANG=en_US.UTF-8 PATH=/usr/bin:/bin:/usr/sbin:/sbin expect test/mac-first-run.exp
+          cat ~/Desktop/eCloud.command

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, globSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Ask } from './ask.ts'
+import { isMac, prepareMac } from './mac.ts'
 import { t } from './words.ts'
 
 const { LOCALAPPDATA = '', 'ProgramFiles(x86)': PROGRAMS = 'C:\\Program Files (x86)' } = process.env
@@ -21,6 +22,7 @@ const NEEDED = [
 
 // Returns the path to rclone.
 export async function prepare(ask: Ask): Promise<string> {
+  if (isMac) return prepareMac(ask)
   const missing = NEEDED.filter((one) => !one.here())
   if (missing.length > 0) {
     const names = missing.map((one) => one.id).join(', ')

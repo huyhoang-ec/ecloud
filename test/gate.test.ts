@@ -16,14 +16,14 @@ type World = ReturnType<typeof fakeTelegram>
 interface Machine { catalog: Catalog; secrets: ReturnType<typeof fakeSecrets> }
 const machine = (): Machine => ({ catalog: openCatalog(':memory:'), secrets: fakeSecrets() })
 
-async function run(world: World, { catalog, secrets }: Machine, answers: Answer[]) {
+async function run(world: World, { catalog, secrets }: Machine, answers: Answer[], viewing = false) {
   const said: string[] = []
   const opened: string[] = []
   const say = (text: string) => void said.push(text)
   const telegram = world.session()
   const backup = openBackup(catalog, telegram, say)
   await enter({
-    catalog, secrets, telegram, backup, say,
+    catalog, secrets, telegram, backup, say, viewing,
     browse: (url) => void opened.push(url),
     async ask(question) {
       const answer = answers.shift()
@@ -130,6 +130,25 @@ test('two PCs: take the new catalogue when the other one wrote, stop when both d
   b.catalog.addFile(0, 'B writes again.mp4', 5, part(1003))
   await assert.rejects(run(world, b, ['0912345678']), /not backed up/)
   assert.deepEqual(names(b.catalog), ['from PC B.mp4', 'B writes again.mp4'])
+})
+
+test('a Mac only looks: never creates a store or sends anything, and opens with the newest catalogue', async () => {
+  const world = fakeTelegram()
+  await assert.rejects(run(world, machine(), ['123', API, '0912345678'], true), /on Windows first/)
+  assert.equal(world.state.titles.size, 0)
+
+  const home = machine()
+  const { said, backup } = await run(world, home, ['123', API, '0912345678', last4])
+  const mac = machine()
+  await run(world, mac, ['123', API, '0912345678', '', codeIn(said)], true) // an empty answer asks again
+  home.catalog.addFile(0, 'new.mp4', 5, part(1001))
+  await backup.backUp()
+  const count = world.state.messages.size
+  const again = await run(world, mac, ['0912345678'], true)
+  assert.deepEqual(names(mac.catalog), ['new.mp4'])
+  assert.ok(again.backup.isSaved())
+  assert.equal(world.state.messages.size, count)
+  await run(world, home, ['0912345678']) // Windows does not notice the Mac
 })
 
 test('keeps only 10 backups within one day', async () => {

@@ -2,7 +2,7 @@
 const en = {
   locale: undefined as string | undefined, // dates follow Windows
   hidden: ' (typing stays hidden): ',
-  signInNeeded: 'Sign-in needed: open ecloud.cmd',
+  signInNeeded: 'Sign-in needed: open ecloud.cmd, or ecloud.command on a Mac',
 
   couldNotStart: 'Could not start:',
   letterInUse: (letter: string) => `Drive ${letter} is in use. ecloud may already be open; if not, pick another letter as shown in .env.example`,
@@ -11,11 +11,15 @@ const en = {
   saved: 'Saved to the store: ',
   ready: (letter: string) => `Drive ${letter} is ready. Closing this window turns it off.`,
   readyHint: 'A file you copy in is only safe once "Saved to the store" appears. If you close too early, sending resumes next time.',
+  viewHint: 'On a Mac you can open files and copy them out. Adding and changing files is done on Windows. To see what is new, close this window and open ecloud again.',
+  alreadyOpen: 'ecloud is already open',
+  onlyOnWindows: 'This only works on Windows',
   noRclone: 'could not run rclone',
   rcloneStopped: (code: number | null, log: string) => `rclone stopped (code ${code}), see ${log}`,
   noDrive: (letter: string, log: string) => `Drive ${letter} did not appear, see ${log}`,
 
   programsNeeded: (names: string) => `These free programs are needed: ${names}. Install them with winget? If Windows asks for permission, choose Yes. (y/n)`,
+  rcloneNeeded: 'ecloud needs the free program rclone. Download it from rclone.org for ecloud only? (y/n)',
   programsRefused: 'The drive cannot run without them',
   notInstalled: (id: string, page: string) => `Could not install ${id}. Install it from ${page}, then open ecloud again.`,
 
@@ -40,7 +44,7 @@ const en = {
   reading: 'Reading from Telegram',
   noAnswer: 'Telegram is not responding',
   noAccess: 'This Telegram account has no access to the channel that holds the store',
-  secretsLocked: 'Windows could not lock or unlock the saved sign-in',
+  secretsLocked: 'The saved sign-in could not be locked or unlocked',
 
   recoveryCode: 'RECOVERY CODE:  ',
   codeAdvice: [
@@ -53,8 +57,11 @@ const en = {
   noStore: 'There is no store on this PC yet.',
   looking: 'Looking for an existing store on Telegram...',
   found: (count: number, date: string) =>
-    `Found ${count > 1 ? count + ' stores, the latest' : 'a store'} backed up on ${date}. If you create a new store, the old one stays untouched on Telegram.`,
+    `Found ${count > 1 ? count + ' stores, the latest' : 'a store'} backed up on ${date}.`,
+  oldStays: 'If you create a new store, the old one stays untouched on Telegram.',
   enterCode: 'Enter the recovery code to rebuild it, or press Enter to create a new store',
+  enterCodeOnly: 'Enter the recovery code to open it',
+  createOnWindows: 'No store was found on this Telegram account. Create one with ecloud on Windows first.',
   wrongRecovery: 'That recovery code is not correct',
   rebuilt: 'The store has been rebuilt from its backup.',
   adopted: 'The store was just used on another PC. The latest catalogue has been fetched, please open ecloud again.',
@@ -75,7 +82,7 @@ const en = {
 const vi: typeof en = {
   locale: 'vi-VN',
   hidden: ' (gõ sẽ không hiện chữ): ',
-  signInNeeded: 'Cần đăng nhập: hãy mở bằng ecloud.cmd',
+  signInNeeded: 'Cần đăng nhập: hãy mở bằng ecloud.cmd, máy Mac thì mở ecloud.command',
 
   couldNotStart: 'Không chạy được:',
   letterInUse: (letter) => `Ổ ${letter} đang được dùng, có thể ecloud đã mở sẵn. Nếu không phải, hãy chọn chữ khác theo .env.example`,
@@ -84,11 +91,15 @@ const vi: typeof en = {
   saved: 'Đã lưu lên kho: ',
   ready: (letter) => `Ổ ${letter} đã sẵn sàng. Đóng cửa sổ này là tắt ổ.`,
   readyHint: 'File vừa chép vào chỉ an toàn khi có dòng "Đã lưu lên kho". Lỡ đóng sớm thì lần mở sau sẽ gửi tiếp.',
+  viewHint: 'Trên máy Mac, bạn mở xem và chép file ra được. Thêm và sửa file thì làm trên Windows. Muốn thấy file mới, hãy đóng cửa sổ này rồi mở lại ecloud.',
+  alreadyOpen: 'ecloud đang mở sẵn rồi',
+  onlyOnWindows: 'Việc này chỉ làm được trên Windows',
   noRclone: 'không chạy được rclone',
   rcloneStopped: (code, log) => `rclone đã dừng (mã ${code}), xem ${log}`,
   noDrive: (letter, log) => `Ổ ${letter} không hiện lên, xem ${log}`,
 
   programsNeeded: (names) => `Cần cài thêm phần mềm miễn phí: ${names}. Cài bằng winget? Windows có thể hỏi quyền, hãy bấm Yes. (y/n)`,
+  rcloneNeeded: 'ecloud cần phần mềm miễn phí rclone. Tải từ rclone.org về dùng riêng cho ecloud? (y/n)',
   programsRefused: 'Chưa cài nên chưa chạy được ổ đĩa',
   notInstalled: (id, page) => `Không cài được ${id}. Hãy cài từ ${page} rồi mở lại ecloud.`,
 
@@ -113,7 +124,7 @@ const vi: typeof en = {
   reading: 'Đọc từ Telegram',
   noAnswer: 'Telegram không phản hồi',
   noAccess: 'Tài khoản Telegram này không có kênh chứa file của kho',
-  secretsLocked: 'Windows không khoá hoặc mở được file ghi nhớ đăng nhập',
+  secretsLocked: 'Không khoá hoặc mở được file ghi nhớ đăng nhập',
 
   recoveryCode: 'MÃ KHÔI PHỤC:  ',
   codeAdvice: [
@@ -125,8 +136,11 @@ const vi: typeof en = {
   confirmAgain: 'Chưa đúng, hãy xem lại mã vừa cất',
   noStore: 'Máy này chưa có kho nào.',
   looking: 'Đang tìm kho cũ trên Telegram...',
-  found: (count, date) => `Tìm thấy ${count > 1 ? count + ' kho, kho mới nhất' : 'kho'} sao lưu lúc ${date}. Nếu lập kho mới, kho cũ vẫn nằm yên trong Telegram.`,
+  found: (count, date) => `Tìm thấy ${count > 1 ? count + ' kho, kho mới nhất' : 'kho'} sao lưu lúc ${date}.`,
+  oldStays: 'Nếu lập kho mới, kho cũ vẫn nằm yên trong Telegram.',
   enterCode: 'Nhập mã khôi phục để dựng lại, hoặc bấm Enter để lập kho mới',
+  enterCodeOnly: 'Nhập mã khôi phục để mở',
+  createOnWindows: 'Tài khoản Telegram này chưa có kho nào. Hãy lập kho bằng ecloud trên Windows trước.',
   wrongRecovery: 'Mã khôi phục chưa đúng',
   rebuilt: 'Đã dựng lại kho từ bản sao lưu.',
   adopted: 'Kho vừa được dùng trên máy khác. Đã lấy sổ mới nhất về, hãy mở lại ecloud.',

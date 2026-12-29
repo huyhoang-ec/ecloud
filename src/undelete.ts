@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs'
 import { openCatalog, type Catalog } from './catalog.ts'
 import { keyOf, numbered, type Item } from './item.ts'
+import { isMac } from './mac.ts'
 import { speak, t } from './words.ts'
 
 const SAME_TIME = 60 * 60_000 // Windows deletes a folder by deleting the files inside first
@@ -48,6 +49,10 @@ if (import.meta.main) {
   const id = process.argv[2]
   const catalog = openCatalog(catalogFile)
   speak(wantedLanguage ?? catalog.get('language'))
+  if (id && isMac) { // a change made on a Mac would never reach the store
+    console.error(t.onlyOnWindows)
+    process.exit(1)
+  }
   if (id && existsSync(letterFor(catalog, wantedLetter) + '\\')) {
     console.error(t.closeFirst)
     process.exit(1)

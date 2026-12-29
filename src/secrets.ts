@@ -1,15 +1,17 @@
-// What must be remembered to avoid signing in again. Windows locks this file to the current user (DPAPI),
-// so it cannot be read on another PC or from another Windows account.
+// What must be remembered to avoid signing in again. The file is locked to the current user, by Windows (DPAPI) or by the
+// Keychain of a Mac, so it cannot be read on another computer or from another account.
 import { execFile } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isMac, lock, MAC_HOME, unlock } from './mac.ts'
 import { t } from './words.ts'
 
-export const HOME = join(process.env.LOCALAPPDATA ?? '.', 'ecloud')
-mkdirSync(HOME, { recursive: true })
+export const HOME = isMac ? MAC_HOME : join(process.env.LOCALAPPDATA ?? '.', 'ecloud')
+mkdirSync(HOME, { recursive: true, mode: 0o700 })
 
-function dpapi(action: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
+async function dpapi(action: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
+  if (isMac) return action === 'Protect' ? lock(data) : unlock(data)
   const script =
     'Add-Type -AssemblyName System.Security;' +
     '$data = [Convert]::FromBase64String([Console]::In.ReadToEnd());' +

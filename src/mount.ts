@@ -1,13 +1,15 @@
-// rclone (with WinFsp) shows the store as a Windows drive and looks after the cache.
+// rclone shows the store and looks after the cache: as a drive on Windows (with WinFsp), as a read-only folder on a Mac
+// (over NFS, which needs nothing extra installed).
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { isMac, isMounted } from './mac.ts'
 import { t } from './words.ts'
 
 export interface MountOptions {
   url: string
   token: string
   rclone: string
-  letter: string // such as 'E:'
+  place: string // such as 'E:', or a folder on a Mac
   name: string // two drives with the same name cannot run at once
   cacheDir: string // cache: the pieces of open files, decrypted
   cacheSize: string
@@ -15,8 +17,11 @@ export interface MountOptions {
   logFile: string
 }
 
+const appears = (place: string) => (isMac ? isMounted(place) : existsSync(place + '\\'))
+
 export async function mount(o: MountOptions) {
-  if (existsSync(o.letter + '\\')) throw new Error(t.letterInUse(o.letter))
+  if (appears(o.place)) throw new Error(t.letterInUse(o.place))
+  if (isMac) mkdirSync(o.place, { recursive: true })
   mkdirSync(o.cacheDir, { recursive: true })
   // The port and token change every run. Passing them in a config file keeps the cache name the same, so the next run
   // can finish sending what was left. Environment variables or arguments would create a new cache every time.
@@ -24,8 +29,9 @@ export async function mount(o: MountOptions) {
   // owncloud: this flavour also reports file dates, which is how changes are noticed.
   writeFileSync(config, `[ecloud]\ntype = webdav\nurl = ${o.url}\nvendor = owncloud\nbearer_token = ${o.token}\n`)
   const child = spawn(o.rclone, [
-    'mount', 'ecloud:', o.letter,
-    '--network-mode', '--volname', o.name, '-o', 'FileSecurity=D:P(A;;FA;;;WD)', // full rights to read, write and delete
+    ...(isMac
+      ? ['nfsmount', 'ecloud:', o.place, '--read-only', '-o', 'ro']
+      : ['mount', 'ecloud:', o.place, '--network-mode', '--volname', o.name, '-o', 'FileSecurity=D:P(A;;FA;;;WD)']), // full rights to read, write and delete
     '--transfers', '3', '--timeout', '1h', // on a weak connection a 32 MB part can take very long
     '--vfs-cache-mode', 'full', '--cache-dir', o.cacheDir,
     '--vfs-cache-max-size', o.cacheSize, '--vfs-cache-max-age', o.cacheAge,
@@ -44,11 +50,11 @@ export async function mount(o: MountOptions) {
   let stopped: string | undefined
   ended.then((reason) => (stopped = reason))
   process.once('exit', () => child.kill())
-  for (let i = 0; !existsSync(o.letter + '\\'); i++) {
+  for (let i = 0; !appears(o.place); i++) {
     if (stopped) throw new Error(stopped)
     if (i === 600) {
       child.kill()
-      throw new Error(t.noDrive(o.letter, o.logFile))
+      throw new Error(t.noDrive(o.place, o.logFile))
     }
     await new Promise((done) => setTimeout(done, 50))
   }

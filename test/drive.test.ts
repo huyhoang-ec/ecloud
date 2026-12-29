@@ -159,6 +159,13 @@ test('local endpoint: refuses without the token, and the whole store cannot be d
   assert.equal((await fetch(server.url + '/', { method: 'DELETE', headers })).status, 403)
   assert.equal((await fetch(server.url + '/x', { method: 'DELETE', headers })).status, 404)
   server.close()
+
+  const { store, live } = setUp('look only')
+  const viewer = await serve(store, () => {}, () => {}, true)
+  const refused = await fetch(viewer.url + '/new.txt', { method: 'PUT', body: 'x', headers: { authorization: 'Bearer ' + viewer.token } })
+  assert.equal(refused.status, 403)
+  assert.deepEqual(live('new.txt'), [])
+  viewer.close()
 })
 
 test('a real drive through WinFsp', { timeout: 400_000 }, async (t) => {
@@ -178,7 +185,7 @@ test('a real drive through WinFsp', { timeout: 400_000 }, async (t) => {
   const start = async () => {
     const server = await serve(openStore(catalog, remote), () => {})
     const drive = await mount({
-      ...server, rclone: await prepare(async () => 'n'), letter: LETTER, name: 'ecloud-test', cacheDir: join(temp, 'cache'), cacheSize: '5G', cacheAge: '1h', logFile: log,
+      ...server, rclone: await prepare(async () => 'n'), place: LETTER, name: 'ecloud-test', cacheDir: join(temp, 'cache'), cacheSize: '5G', cacheAge: '1h', logFile: log,
     })
     return async () => {
       await drive.stop()

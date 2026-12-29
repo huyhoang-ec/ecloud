@@ -1,0 +1,11 @@
+#!/usr/bin/expect
+# Opens ecloud.command like a new user on a Mac, up to the first Telegram question.
+set timeout 300
+proc fail {} { puts "\nFAILED"; exit 1 }
+expect_after { timeout fail eof fail }
+spawn bash ecloud.command
+expect "(y/n): " { send "y\r" }
+expect "1 = English" { send "2\r" }
+expect "rclone.org" { expect "(y/n)" { send "y\r" } }
+expect "API_ID: "
+puts "\nOK"

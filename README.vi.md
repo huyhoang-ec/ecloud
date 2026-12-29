@@ -2,7 +2,7 @@
 
 [English](README.md) | **Tiếng Việt**
 
-Một ổ đĩa trong Windows mà dữ liệu nằm trên Telegram của chính bạn, đã mã hoá trước khi gửi.
+Một ổ đĩa trong Windows mà dữ liệu nằm trên Telegram của chính bạn, đã mã hoá trước khi gửi. Trên máy Mac, cùng kho đó mở ra thành một thư mục để xem.
 
 ## Có gì
 
@@ -17,7 +17,7 @@ Một ổ đĩa trong Windows mà dữ liệu nằm trên Telegram của chính 
 - Đây là dự án cá nhân, không liên quan tới Telegram. Tài khoản Telegram bị khoá thì có thể mất cả kho, hãy xem [Giữ kho an toàn](#giữ-kho-an-toàn).
 - **Mất mã khôi phục và hỏng máy thì không ai mở lại được file.**
 - Tốc độ phụ thuộc Telegram và đường mạng. Dự án code có hàng nghìn file nhỏ thì nên để trên ổ cứng.
-- Mỗi lúc chỉ mở kho trên một máy.
+- Mỗi lúc chỉ mở kho trên một máy Windows. Máy Mac chỉ xem nên mở cùng lúc được.
 
 ## Cài đặt
 
@@ -37,6 +37,17 @@ Xong là ổ đĩa hiện ra, và ngoài màn hình có biểu tượng **ecloud
 
 Ổ dùng chữ `E:`, hoặc chữ trống kế tiếp nếu `E:` đã có người dùng. Chuyển thư mục ecloud sang chỗ khác thì chạy lại `create-shortcut.cmd`.
 
+### Trên máy Mac
+
+Máy Mac mở xem và chép ra được mọi thứ trong kho, nhưng không thêm hay sửa file. Hãy lập kho trên Windows trước. Cần macOS 13.5 trở lên.
+
+1. Tải mã nguồn như trên, đặt thư mục ở chỗ cố định.
+2. Mở **Terminal**, gõ `bash` và một dấu cách, kéo file **`ecloud.command`** vào cửa sổ rồi bấm Enter. macOS chặn bấm đúp vào file lệnh tải từ mạng, còn biểu tượng ở bước 4 thì bấm đúp được.
+3. Trả lời các câu hỏi. ecloud tự tải Node.js và rclone về dùng riêng nếu cần, rồi hỏi `API_ID`, `API_HASH`, đăng nhập Telegram và mã khôi phục.
+4. Kho hiện trong Finder, ở thư mục `ecloud-drive` trong thư mục nhà của bạn, và ngoài màn hình có biểu tượng **eCloud**.
+
+Máy Mac hiện kho đúng như lúc mở ecloud. Muốn thấy file mới hơn thì đóng rồi mở lại. Trong lúc mở, tài khoản khác trên cùng máy Mac có thể đọc được kho, nên đừng dùng trên máy Mac chung.
+
 ## Giữ kho an toàn
 
 Mỗi lần mở, ecloud kiểm tra mục 2 và 3, việc nào chưa làm thì nhắc.
@@ -53,7 +64,7 @@ Mỗi lần mở, ecloud kiểm tra mục 2 và 3, việc nào chưa làm thì n
 
 - File vừa chép vào chỉ chắc chắn đã lên kho khi cửa sổ báo `Đã lưu lên kho`.
 - Muốn đổi ngôn ngữ, chữ cái ổ đĩa, chỗ để vùng tạm hay dung lượng vùng tạm thì xem `.env.example`. Vùng tạm chứa bản **đã giải mã** của file vừa mở, nên đừng đặt ở nơi người khác đọc được.
-- Thông tin đăng nhập và sổ nằm trong `%LOCALAPPDATA%\ecloud`. Muốn thôi dùng trên một máy thì xoá thư mục đó, rồi kết thúc phiên trong phần Thiết bị của Telegram.
+- Thông tin đăng nhập và sổ nằm trong `%LOCALAPPDATA%\ecloud`, trên máy Mac là `~/Library/Application Support/ecloud`. Muốn thôi dùng trên một máy thì xoá thư mục đó, rồi kết thúc phiên trong phần Thiết bị của Telegram.
 
 **Đổi máy hoặc hỏng máy:** cài lại như trên. ecloud tự tìm kho trên Telegram và hỏi mã khôi phục.
 
@@ -77,6 +88,6 @@ npm test
 npm run test:drive
 ```
 
-`src/words.ts` chứa mọi lời cửa sổ nói ra bằng từng ngôn ngữ, `src/gate.ts` lo đăng nhập và khôi phục, `src/catalog.ts` là sổ (SQLite), `src/store.ts` lo cây thư mục cùng việc đọc ghi, `src/server.ts` là cổng WebDAV nội bộ, còn rclone và WinFsp hiện nó thành ổ đĩa. Bài thử dùng Telegram giả, không đụng tới kho của bạn. Riêng `test:drive` còn dựng một ổ `X:` thật trong khoảng một phút.
+`src/words.ts` chứa mọi lời cửa sổ nói ra bằng từng ngôn ngữ, `src/gate.ts` lo đăng nhập và khôi phục, `src/catalog.ts` là sổ (SQLite), `src/store.ts` lo cây thư mục cùng việc đọc ghi, `src/server.ts` là cổng WebDAV nội bộ để rclone và WinFsp hiện thành ổ đĩa, `src/mac.ts` là những gì máy Mac làm khác đi. Bài thử dùng Telegram giả, không đụng tới kho của bạn. Riêng `test:drive` còn dựng một ổ `X:` thật trong khoảng một phút. GitHub Actions chạy tất cả trên máy Mac và máy Windows thật.
 
 Những chữ `edrive` còn lại trong code là tên cũ của dự án. **Đừng đổi**: chìa mã hoá và phiên đăng nhập phụ thuộc vào chúng.

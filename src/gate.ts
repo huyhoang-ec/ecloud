@@ -15,6 +15,7 @@ export interface Doors {
   telegram: Pick<typeof telegramModule, 'start' | 'isWrongApi' | 'explain' | 'findStores' | 'openChannel' | 'createChannel' | 'backupName'>
   secrets: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> }
   backup: Pick<ReturnType<typeof openBackup>, 'restore' | 'backUp' | 'otherDevice'>
+  viewing?: boolean // only look: never create a store, and simply go on with the newest catalogue
 }
 
 const API_PAGE = 'https://my.telegram.org'
@@ -28,7 +29,7 @@ export async function confirmCode(secret: vault.Secret, ask: Ask, say: (text: st
   while ((await ask(t.confirmCode)).toUpperCase() !== code.slice(-4)) say(t.confirmAgain)
 }
 
-export async function enter({ ask, say, browse, catalog, telegram, secrets, backup }: Doors): Promise<void> {
+export async function enter({ ask, say, browse, catalog, telegram, secrets, backup, viewing = false }: Doors): Promise<void> {
   // 1. Sign in to Telegram
   const saved = await secrets.getItem('api')
   let api: { id: number; hash: string } | null = saved && JSON.parse(saved)
@@ -68,7 +69,7 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
     useMaster(await vault.open(master))
     await telegram.openChannel(Number(channel))
     const other = await backup.otherDevice()
-    if (other === 'adopted') throw new Error(t.adopted)
+    if (other === 'adopted' && !viewing) throw new Error(t.adopted)
     if (other === 'conflict') {
       throw new Error(t.conflict)
     }
@@ -80,10 +81,11 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
   const stores = await telegram.findStores()
   if (stores[0]) {
     say(t.found(stores.length, stores[0].date.toLocaleString(t.locale, { dateStyle: 'medium', timeStyle: 'short' })))
+    if (!viewing) say(t.oldStays)
     for (let secret = master; ; secret = null) {
       if (!secret) {
-        const code = await ask(t.enterCode)
-        if (!code) break
+        const code = await ask(viewing ? t.enterCodeOnly : t.enterCode)
+        if (!code && !viewing) break
         secret = vault.readCode(code)
       }
       const key = secret && (await vault.open(secret))
@@ -102,6 +104,8 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
       return
     }
   }
+
+  if (viewing) throw new Error(t.createOnWindows)
 
   // 4. Create a store. The key is saved only after the user confirms the code is stored.
   const secret = vault.newSecret()

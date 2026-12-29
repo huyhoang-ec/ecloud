@@ -2,7 +2,7 @@
 
 **English** | [Tiếng Việt](README.vi.md)
 
-A Windows drive whose files live on your own Telegram account, encrypted before they leave your PC.
+A Windows drive whose files live on your own Telegram account, encrypted before they leave your PC. On a Mac, the same store opens as a folder to look into.
 
 ## What it does
 
@@ -17,7 +17,7 @@ A Windows drive whose files live on your own Telegram account, encrypted before 
 - This is a personal project, not affiliated with Telegram. If Telegram blocks your account you can lose the whole store, so read [Keep your store safe](#keep-your-store-safe).
 - **If you lose the recovery code and your PC breaks, nobody can open your files again.**
 - Speed depends on Telegram and your connection. Code projects with thousands of small files are better kept on a real disk.
-- Open the store on one PC at a time.
+- Open the store on one Windows PC at a time. A Mac only looks, so it can be open at the same moment.
 
 ## Install
 
@@ -37,6 +37,17 @@ The drive then appears, along with an **ecloud** shortcut on your Desktop. From 
 
 The drive uses the letter `E:`, or the next free one if `E:` is taken. If you move the ecloud folder, run `create-shortcut.cmd` again.
 
+### On a Mac
+
+A Mac can open and copy out everything in the store, but not add or change files. Create the store on Windows first. You need macOS 13.5 or newer.
+
+1. Get the code as above and put the folder somewhere permanent.
+2. Open **Terminal**, type `bash` and a space, drag **`ecloud.command`** into the window and press Enter. macOS blocks a double-click on a downloaded script; the shortcut from step 4 does open with a double-click.
+3. Answer the questions. ecloud downloads Node.js and rclone for itself if needed, then asks for the `API_ID` and `API_HASH`, your Telegram sign-in and the recovery code.
+4. The store appears in Finder as `ecloud-drive` in your home folder, along with an **eCloud** shortcut on your Desktop.
+
+The Mac shows the store as it was when ecloud opened. Close and reopen it to see newer files. While it is open, other accounts on the same Mac may be able to read the store, so do not use it on a shared Mac.
+
 ## Keep your store safe
 
 Each time it opens, ecloud checks steps 2 and 3 and reminds you if one is not done.
@@ -53,7 +64,7 @@ Each time it opens, ecloud checks steps 2 and 3 and reminds you if one is not do
 
 - A file you copy in is only certain to be in the store once the window says `Saved to the store`.
 - To change the language, the drive letter, or the location or size of the cache, see `.env.example`. The cache holds **decrypted** copies of recently opened files, so keep it where other people cannot read it.
-- Your sign-in and the catalogue are in `%LOCALAPPDATA%\ecloud`. To stop using ecloud on a PC, delete that folder, then end the session under Devices in Telegram.
+- Your sign-in and the catalogue are in `%LOCALAPPDATA%\ecloud`, or `~/Library/Application Support/ecloud` on a Mac. To stop using ecloud on a PC, delete that folder, then end the session under Devices in Telegram.
 
 **New or broken PC:** install as above. ecloud finds the store on Telegram and asks for the recovery code.
 
@@ -77,6 +88,6 @@ npm test
 npm run test:drive
 ```
 
-`src/words.ts` holds everything the window says in each language, `src/gate.ts` handles sign-in and recovery, `src/catalog.ts` is the catalogue (SQLite), `src/store.ts` handles the folder tree and all reading and writing, and `src/server.ts` is the local WebDAV endpoint that rclone and WinFsp turn into a drive. The tests use a fake Telegram and never touch your store. `test:drive` also creates a real `X:` drive for about a minute.
+`src/words.ts` holds everything the window says in each language, `src/gate.ts` handles sign-in and recovery, `src/catalog.ts` is the catalogue (SQLite), `src/store.ts` handles the folder tree and all reading and writing, and `src/server.ts` is the local WebDAV endpoint that rclone and WinFsp turn into a drive, and `src/mac.ts` holds what a Mac does differently. The tests use a fake Telegram and never touch your store. `test:drive` also creates a real `X:` drive for about a minute. GitHub Actions runs all of this on real Macs and a real Windows PC.
 
 The word `edrive` that remains in the code is the project's old name. **Do not change it**: the encryption keys and the saved session depend on it.

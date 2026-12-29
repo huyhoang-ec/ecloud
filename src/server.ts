@@ -31,7 +31,7 @@ export function parseRange(header: string | undefined, size: number): [number, n
 
 const pathOf = (url: string) => url.split('?')[0]!.split('/').filter(Boolean).map(decodeURIComponent)
 
-export async function serve(store: Store, onError: (message: string) => void, onSaved: (name: string) => void = () => {}) {
+export async function serve(store: Store, onError: (message: string) => void, onSaved: (name: string) => void = () => {}, readOnly = false) {
   const token = randomBytes(32).toString('hex')
   const expected = Buffer.from(`Bearer ${token}`)
 
@@ -73,7 +73,7 @@ export async function serve(store: Store, onError: (message: string) => void, on
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return res.writeHead(401).end()
     if (req.method === 'OPTIONS') return res.writeHead(200, { DAV: '1', Allow: 'OPTIONS, PROPFIND, HEAD, GET, PUT, MKCOL, MOVE, DELETE' }).end()
     const path = pathOf(req.url!)
-    if (['PUT', 'MKCOL', 'MOVE', 'DELETE'].includes(req.method!)) return write(req, res, path)
+    if (['PUT', 'MKCOL', 'MOVE', 'DELETE'].includes(req.method!)) return readOnly ? res.writeHead(403).end() : write(req, res, path)
     if (!['PROPFIND', 'HEAD', 'GET'].includes(req.method!)) return res.writeHead(405).end()
 
     const entry = store.exact(path)
