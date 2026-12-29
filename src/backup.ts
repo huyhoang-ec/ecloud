@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import type { Catalog, Snapshot } from './catalog.ts'
 import { unsealSmall } from './crypto.ts'
 import type * as telegramModule from './telegram.ts'
+import { t } from './words.ts'
 
 const QUIET = 15_000 // back up once the catalogue has been quiet this long
 const LONGEST = 10 * 60_000 // but never wait longer than this, even while thousands of files are being copied
@@ -75,7 +76,7 @@ export function openBackup(catalog: Catalog, telegram: BackupTelegram, say: (tex
     timer = setTimeout(() => {
       since = undefined
       running = running.then(backUp).catch((error) => {
-        say('Could not back up the catalogue, will retry: ' + error.message)
+        say(t.backupFailed + error.message)
         setTimeout(schedule, LONGEST / 5)
       })
     }, Math.max(0, Math.min(QUIET, since + LONGEST - Date.now())))

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, globSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Ask } from './ask.ts'
+import { t } from './words.ts'
 
 const { LOCALAPPDATA = '', 'ProgramFiles(x86)': PROGRAMS = 'C:\\Program Files (x86)' } = process.env
 
@@ -23,11 +24,11 @@ export async function prepare(ask: Ask): Promise<string> {
   const missing = NEEDED.filter((one) => !one.here())
   if (missing.length > 0) {
     const names = missing.map((one) => one.id).join(', ')
-    const answer = await ask(`These free programs are needed: ${names}. Install them with winget? If Windows asks for permission, choose Yes. (y/n)`)
-    if (answer.toLowerCase() !== 'y') throw new Error('The drive cannot run without them')
+    const answer = await ask(t.programsNeeded(names))
+    if (answer.toLowerCase() !== 'y') throw new Error(t.programsRefused)
     for (const { id, page, here } of missing) {
       spawnSync('winget', ['install', '--id', id, '-e', '--source', 'winget'], { stdio: 'inherit' })
-      if (!here()) throw new Error(`Could not install ${id}. Install it from ${page}, then open ecloud again.`)
+      if (!here()) throw new Error(t.notInstalled(id, page))
     }
   }
   return findRclone()!

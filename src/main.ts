@@ -8,25 +8,28 @@ import { openCatalog } from './catalog.ts'
 import * as config from './config.ts'
 import { enter } from './gate.ts'
 import { prepare } from './install.ts'
+import { chooseLanguage } from './language.ts'
 import { letterFor } from './letter.ts'
 import { mount } from './mount.ts'
 import { secrets } from './secrets.ts'
 import { serve } from './server.ts'
 import { openStore } from './store.ts'
 import * as telegram from './telegram.ts'
+import { t } from './words.ts'
 
 const say = (text: string) => console.log(text)
 const browse = (what: string) => spawn('explorer.exe', [what], { detached: true, stdio: 'ignore' }).unref()
 
 function stop(error: Error): never {
-  console.error('Could not start:', error.message)
+  console.error(t.couldNotStart, error.message)
   process.exit(1)
 }
 
 async function main(): Promise<void> {
   const catalog = openCatalog(config.catalogFile)
+  await chooseLanguage(catalog, ask, config.wantedLanguage)
   const letter = letterFor(catalog, config.wantedLetter)
-  if (existsSync(letter + '\\')) throw new Error(`Drive ${letter} is in use. ecloud may already be open; if not, pick another letter as shown in .env.example`)
+  if (existsSync(letter + '\\')) throw new Error(t.letterInUse(letter))
   const rclone = await prepare(ask)
   const backup = openBackup(catalog, telegram, say)
 
@@ -44,10 +47,10 @@ async function main(): Promise<void> {
     stillThere: (messageId) => entering.then(() => telegram.stillThere(messageId)),
   }, () => void entering.then(backup.schedule))
 
-  const server = await serve(store, (error) => say('Error, will retry: ' + error), (name) => say('Saved to the store: ' + name))
+  const server = await serve(store, (error) => say(t.willRetry + error), (name) => say(t.saved + name))
   const drive = await mount({ ...config, ...server, letter, rclone, name: 'ecloud' })
-  say(`Drive ${letter} is ready. Closing this window turns it off.`)
-  say('A file you copy in is only safe once "Saved to the store" appears. If you close too early, sending resumes next time.')
+  say(t.ready(letter))
+  say(t.readyHint)
   browse(letter + '\\')
   void entering.then(telegram.safety).then((found) => advice(found).forEach(say)).catch(() => {}) // only a reminder, so a failed check is ignored
   for (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM'] as const) process.once(signal, () => void drive.stop())

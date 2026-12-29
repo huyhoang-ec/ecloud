@@ -1,6 +1,7 @@
 // rclone (with WinFsp) shows the store as a Windows drive and looks after the cache.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { t } from './words.ts'
 
 export interface MountOptions {
   url: string
@@ -15,7 +16,7 @@ export interface MountOptions {
 }
 
 export async function mount(o: MountOptions) {
-  if (existsSync(o.letter + '\\')) throw new Error(`Drive ${o.letter} is in use`)
+  if (existsSync(o.letter + '\\')) throw new Error(t.letterInUse(o.letter))
   mkdirSync(o.cacheDir, { recursive: true })
   // The port and token change every run. Passing them in a config file keeps the cache name the same, so the next run
   // can finish sending what was left. Environment variables or arguments would create a new cache every time.
@@ -37,8 +38,8 @@ export async function mount(o: MountOptions) {
     env: { ...process.env, RCLONE_CONFIG: config },
   })
   const ended = new Promise<string>((resolve) => {
-    child.once('error', () => resolve('could not run rclone'))
-    child.once('exit', (code) => resolve(`rclone stopped (code ${code}), see ${o.logFile}`))
+    child.once('error', () => resolve(t.noRclone))
+    child.once('exit', (code) => resolve(t.rcloneStopped(code, o.logFile)))
   })
   let stopped: string | undefined
   ended.then((reason) => (stopped = reason))
@@ -47,7 +48,7 @@ export async function mount(o: MountOptions) {
     if (stopped) throw new Error(stopped)
     if (i === 600) {
       child.kill()
-      throw new Error(`Drive ${o.letter} did not appear, see ${o.logFile}`)
+      throw new Error(t.noDrive(o.letter, o.logFile))
     }
     await new Promise((done) => setTimeout(done, 50))
   }

@@ -5,8 +5,10 @@ import { advice } from '../src/advice.ts'
 import { openBackup } from '../src/backup.ts'
 import { openCatalog, type Catalog } from '../src/catalog.ts'
 import { enter } from '../src/gate.ts'
+import { chooseLanguage } from '../src/language.ts'
 import { letterFor } from '../src/letter.ts'
 import { undelete } from '../src/undelete.ts'
+import { speak } from '../src/words.ts'
 import { API, fakeSecrets, fakeTelegram } from './fakes.ts'
 
 type Answer = string | ((said: string) => string) // a function gets to see what the window has printed
@@ -90,6 +92,19 @@ test('drive letter: picks a free one once and keeps it, older stores stay on E:'
   const old = openCatalog(':memory:')
   old.set('channel', 1)
   assert.equal(letterFor(old, undefined, () => 'E:\\'), 'E:')
+})
+
+test('language: asked once and remembered, .env wins, and setup then speaks it', async (t) => {
+  t.after(() => speak('en'))
+  const home = machine()
+  const answers = ['x', '', '2']
+  await chooseLanguage(home.catalog, async () => answers.shift() ?? assert.fail('asked too often'))
+  await chooseLanguage(home.catalog, async () => assert.fail('asked again'))
+  const { said } = await run(fakeTelegram(), home, ['123', API, '0912345678', (s) => /MÃ KHÔI PHỤC: +(\S+)/.exec(s)![1]!.slice(-4)])
+  assert.match(said, /Trình duyệt sẽ mở/)
+  assert.doesNotMatch(said, /Your browser/)
+  await chooseLanguage(home.catalog, async () => assert.fail('asked again'), 'en')
+  assert.match(advice({ twoStep: false, spareAdmin: false }).join(), /two-step/)
 })
 
 test('safety reminders only show what is not done yet', () => {

@@ -1,5 +1,7 @@
 # ecloud
 
+**English** | [Tiếng Việt](README.vi.md)
+
 A Windows drive whose files live on your own Telegram account, encrypted before they leave your PC.
 
 ## What it does
@@ -24,7 +26,7 @@ You need Windows 10 or 11 and a Telegram account. ecloud asks before installing 
 1. Get the code: click **Code → Download ZIP** and extract it, or run `git clone https://github.com/huyhoang-ec/ecloud.git`. Put the folder somewhere permanent.
 2. Double-click **`ecloud.cmd`**.
 
-The first time, the ecloud window takes you through each step:
+The first time, choose English or Vietnamese, and the ecloud window takes you through each step:
 
 1. Install [Node.js](https://nodejs.org), [WinFsp](https://winfsp.dev) and [rclone](https://rclone.org) if they are missing. All three are free.
 2. Create an `API_ID` and `API_HASH`. ecloud opens [my.telegram.org](https://my.telegram.org) and tells you what to do. Telegram requires every user to have their own pair, so this step cannot be skipped.
@@ -50,7 +52,7 @@ Each time it opens, ecloud checks steps 2 and 3 and reminds you if one is not do
 ## Using it
 
 - A file you copy in is only certain to be in the store once the window says `Saved to the store`.
-- To change the drive letter, or the location or size of the cache, see `.env.example`. The cache holds **decrypted** copies of recently opened files, so keep it where other people cannot read it.
+- To change the language, the drive letter, or the location or size of the cache, see `.env.example`. The cache holds **decrypted** copies of recently opened files, so keep it where other people cannot read it.
 - Your sign-in and the catalogue are in `%LOCALAPPDATA%\ecloud`. To stop using ecloud on a PC, delete that folder, then end the session under Devices in Telegram.
 
 **New or broken PC:** install as above. ecloud finds the store on Telegram and asks for the recovery code.
@@ -75,6 +77,6 @@ npm test
 npm run test:drive
 ```
 
-`src/gate.ts` handles sign-in and recovery, `src/catalog.ts` is the catalogue (SQLite), `src/store.ts` handles the folder tree and all reading and writing, and `src/server.ts` is the local WebDAV endpoint that rclone and WinFsp turn into a drive. The tests use a fake Telegram and never touch your store. `test:drive` also creates a real `X:` drive for about a minute.
+`src/words.ts` holds everything the window says in each language, `src/gate.ts` handles sign-in and recovery, `src/catalog.ts` is the catalogue (SQLite), `src/store.ts` handles the folder tree and all reading and writing, and `src/server.ts` is the local WebDAV endpoint that rclone and WinFsp turn into a drive. The tests use a fake Telegram and never touch your store. `test:drive` also creates a real `X:` drive for about a minute.
 
 The word `edrive` that remains in the code is the project's old name. **Do not change it**: the encryption keys and the saved session depend on it.

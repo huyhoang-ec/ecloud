@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { t } from './words.ts'
 
 export const HOME = join(process.env.LOCALAPPDATA ?? '.', 'ecloud')
 mkdirSync(HOME, { recursive: true })
@@ -16,7 +17,7 @@ function dpapi(action: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], (error, out) => {
       // Never pass the error on: it may contain the data.
-      if (error) reject(new Error('Windows could not lock or unlock the saved sign-in'))
+      if (error) reject(new Error(t.secretsLocked))
       else resolve(Buffer.from(out.trim(), 'base64'))
     })
     child.stdin!.end(data.toString('base64'))

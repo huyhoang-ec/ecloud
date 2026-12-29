@@ -1,6 +1,7 @@
 // The drive letter. Chosen once and then kept, so file paths never change.
 import { spawnSync } from 'node:child_process'
 import type { Catalog } from './catalog.ts'
+import { t } from './words.ts'
 
 // Ask Windows, because an empty DVD drive or a disconnected network drive also holds a letter.
 function usedLetters(): string {
@@ -15,7 +16,7 @@ export function letterFor(catalog: Pick<Catalog, 'get' | 'set'>, wanted: string 
   if (catalog.get('channel') === null) {
     const taken = used()
     const free = [...'EFGHIJKLMNOPQRSTUVWXYZ'].find((c) => !taken.includes(c + ':'))
-    if (!free) throw new Error('Every drive letter is taken')
+    if (!free) throw new Error(t.noLetter)
     letter = free + ':'
   }
   catalog.set('letter', letter)

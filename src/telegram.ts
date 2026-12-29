@@ -6,6 +6,7 @@ import { InputMedia, TelegramClient } from '@mtcute/node'
 import type { Safety } from './advice.ts'
 import { seal, sealedSize, type Purpose } from './crypto.ts'
 import { HOME } from './secrets.ts'
+import { t } from './words.ts'
 
 const CHANNEL = 'ecloud storage'
 export const SESSION = join(HOME, 'edrive.session') // the project's old name; changing it means signing in again
@@ -19,16 +20,17 @@ let channel: number
 
 export type Question = 'phone' | 'code' | 'password'
 
-const KNOWN: Record<string, string> = {
-  PHONE_NUMBER_INVALID: 'That phone number is not valid',
-  PHONE_CODE_EXPIRED: 'The code has expired, please start again',
-  API_ID_INVALID: 'API_ID or API_HASH is not correct',
-}
+const KNOWN = {
+  PHONE_NUMBER_INVALID: 'wrongPhone',
+  PHONE_CODE_EXPIRED: 'codeExpired',
+  API_ID_INVALID: 'wrongApi',
+} as const
 
 export function explain(error: unknown): string {
   const { text, seconds, message } = error as { text?: string; seconds?: number; message: string }
-  if (seconds) return `Telegram asks to wait ${Math.ceil(seconds / 60)} min before trying again`
-  return KNOWN[text ?? ''] ?? message
+  if (seconds) return t.mustWait(Math.ceil(seconds / 60))
+  const known = KNOWN[text as keyof typeof KNOWN]
+  return known ? t[known] : message
 }
 export const isWrongApi = (error: unknown) => (error as { text?: string }).text === 'API_ID_INVALID'
 
@@ -45,7 +47,7 @@ export async function retry<T>(label: string, job: () => Promise<T>): Promise<T>
     try {
       return await job()
     } catch (error) {
-      if (attempt === RETRIES) throw new Error(`${label} failed after ${RETRIES} retries: ${explain(error)}`)
+      if (attempt === RETRIES) throw new Error(t.failed(label, RETRIES, explain(error)))
       const seconds = (error as { seconds?: unknown }).seconds
       await new Promise((done) => setTimeout(done, (typeof seconds === 'number' ? seconds : 2) * 1000))
     }
@@ -71,7 +73,7 @@ export async function start(
         phone: question('phone'),
         code: question('code'),
         password: question('password'),
-        invalidCodeCallback: (type) => { error = type === 'code' ? 'Wrong code' : 'Wrong password' },
+        invalidCodeCallback: (type) => { error = type === 'code' ? t.wrongCode : t.wrongPassword },
       })
       return
     } catch (e) {
@@ -98,7 +100,7 @@ export async function openChannel(id: number): Promise<void> {
   const known = await tg.getChat(id).then(() => true, () => false)
   if (!known) {
     await tg.findDialogs(id).catch(() => {
-      throw new Error('This Telegram account has no access to the channel that holds the store')
+      throw new Error(t.noAccess)
     })
   }
   channel = id
@@ -153,7 +155,7 @@ function watchdog() {
   const alive = () => {
     clearTimeout(timer)
     timer = setTimeout(() => {
-      const error = new Error('Telegram is not responding')
+      const error = new Error(t.noAnswer)
       reject(error)
       controller.abort(error)
     }, MAX_SILENCE)
@@ -172,7 +174,7 @@ function watchdog() {
 
 // Encrypt, then send. The name on Telegram is random, so the real file name does not leak.
 export const send = (data: Uint8Array<ArrayBuffer>, purpose: Purpose = 'part', name = randomUUID() + '.bin') =>
-  retry('Sending to Telegram', async () => {
+  retry(t.sending, async () => {
     const hash = createHash('sha256')
     const sealed = ReadableStream.from((async function* () {
       for await (const piece of seal((async function* () { yield data })(), data.length, purpose)) {
@@ -201,7 +203,7 @@ export const send = (data: Uint8Array<ArrayBuffer>, purpose: Purpose = 'part', n
   })
 
 // Read one small message in full, such as a backup.
-export const readWhole = (messageId: number) => retry('Reading from Telegram', async () => {
+export const readWhole = (messageId: number) => retry(t.reading, async () => {
   const [message] = await tg.getMessages(channel, messageId)
   if (message?.media?.type !== 'document') throw new Error('data not found on Telegram')
   return tg.downloadAsBuffer(message.media)

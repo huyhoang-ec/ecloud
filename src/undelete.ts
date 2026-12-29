@@ -4,13 +4,14 @@
 import { existsSync } from 'node:fs'
 import { openCatalog, type Catalog } from './catalog.ts'
 import { keyOf, numbered, type Item } from './item.ts'
+import { speak, t } from './words.ts'
 
 const SAME_TIME = 60 * 60_000 // Windows deletes a folder by deleting the files inside first
 
 export function undelete(catalog: Catalog, id: number): number {
   const items = new Map(catalog.items().map((i) => [i.id, i]))
   const item = items.get(id)
-  if (!item || item.deletedAt === null) throw new Error('Nothing deleted has the number ' + id)
+  if (!item || item.deletedAt === null) throw new Error(t.notDeleted(id))
   let count = 0
   const put = (one: Item, parentId: number) => {
     const taken = new Set([...items.values()].filter((i) => i.parentId === parentId && i.deletedAt === null).map((i) => keyOf(i.name)))
@@ -42,20 +43,21 @@ export function undelete(catalog: Catalog, id: number): number {
 }
 
 if (import.meta.main) {
-  const { catalogFile, wantedLetter } = await import('./config.ts')
+  const { catalogFile, wantedLanguage, wantedLetter } = await import('./config.ts')
   const { letterFor } = await import('./letter.ts')
   const id = process.argv[2]
   const catalog = openCatalog(catalogFile)
+  speak(wantedLanguage ?? catalog.get('language'))
   if (id && existsSync(letterFor(catalog, wantedLetter) + '\\')) {
-    console.error('Close the ecloud window first')
+    console.error(t.closeFirst)
     process.exit(1)
   }
-  if (id) console.log(`Items brought back: ${undelete(catalog, Number(id))}. Open ecloud to see them.`)
+  if (id) console.log(t.broughtBack(undelete(catalog, Number(id))))
   else {
     const lost = catalog.items().filter((i) => i.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!)
     for (const i of lost.slice(0, 50)) {
-      console.log(`${String(i.id).padStart(6)}  ${new Date(i.deletedAt!).toLocaleString()}  ${i.kind === 'folder' ? '[folder]' : (i.size / 1e6).toFixed(1) + ' MB'}  ${i.name}`)
+      console.log(`${String(i.id).padStart(6)}  ${new Date(i.deletedAt!).toLocaleString(t.locale)}  ${i.kind === 'folder' ? t.folder : (i.size / 1e6).toFixed(1) + ' MB'}  ${i.name}`)
     }
-    if (lost.length === 0) console.log('Nothing has been deleted.')
+    if (lost.length === 0) console.log(t.nothingDeleted)
   }
 }

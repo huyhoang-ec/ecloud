@@ -5,6 +5,7 @@ import type { Catalog } from './catalog.ts'
 import { useMaster } from './crypto.ts'
 import type * as telegramModule from './telegram.ts'
 import * as vault from './vault.ts'
+import { t } from './words.ts'
 
 export interface Doors {
   ask: Ask
@@ -17,21 +18,14 @@ export interface Doors {
 }
 
 const API_PAGE = 'https://my.telegram.org'
-const QUESTIONS = {
-  phone: 'Telegram phone number, with country code',
-  code: 'Sign-in code just sent to your Telegram app',
-  password: 'Telegram two-step verification password',
-}
 
 export async function confirmCode(secret: vault.Secret, ask: Ask, say: (text: string) => void): Promise<void> {
   const code = vault.toCode(secret)
   say('')
-  say(`RECOVERY CODE:  ${code}`)
-  say('If you change PC or this one breaks, only this code opens the store again. If you lose it, nobody can recover your files.')
-  say('Keep it in two places outside this PC, for example on paper and in a password manager.')
-  say('Never send it to anyone: this code together with your Telegram account opens your files.')
+  say(t.recoveryCode + code)
+  t.codeAdvice.forEach(say)
   say('')
-  while ((await ask('Once it is stored safely, type its last 4 characters')).toUpperCase() !== code.slice(-4)) say('That does not match, check the code you stored')
+  while ((await ask(t.confirmCode)).toUpperCase() !== code.slice(-4)) say(t.confirmAgain)
 }
 
 export async function enter({ ask, say, browse, catalog, telegram, secrets, backup }: Doors): Promise<void> {
@@ -39,10 +33,7 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
   const saved = await secrets.getItem('api')
   let api: { id: number; hash: string } | null = saved && JSON.parse(saved)
   if (!api) {
-    say('Telegram requires every user to have their own API_ID and API_HASH. You only do this once:')
-    say(`  1. Your browser opens ${API_PAGE}. Enter your phone number, then the code Telegram sends to your app.`)
-    say('  2. Choose API development tools. Any App title and Short name will do. Click Create application.')
-    say('  3. Copy App api_id and App api_hash into this window. Never share them.')
+    t.apiSteps(API_PAGE).forEach(say)
     browse(API_PAGE)
   }
   for (;;) {
@@ -50,7 +41,7 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
       const id = await ask('API_ID')
       const hash = (await ask('API_HASH', true)).trim()
       if (!/^\d{1,9}$/.test(id) || !/^[0-9a-f]{32}$/i.test(hash)) {
-        say('API_ID is a number and API_HASH has 32 characters')
+        say(t.apiShape)
         continue
       }
       api = { id: Number(id), hash }
@@ -58,7 +49,7 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
     try {
       await telegram.start(api.id, api.hash, (question, error) => {
         if (error) say(error)
-        return ask(QUESTIONS[question], question === 'password')
+        return ask(t[question], question === 'password')
       })
       break
     } catch (error) {
@@ -77,21 +68,21 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
     useMaster(await vault.open(master))
     await telegram.openChannel(Number(channel))
     const other = await backup.otherDevice()
-    if (other === 'adopted') throw new Error('The store was just used on another PC. The latest catalogue has been fetched, please open ecloud again.')
+    if (other === 'adopted') throw new Error(t.adopted)
     if (other === 'conflict') {
-      throw new Error('The store was just used on another PC while this one still has changes that are not backed up. The drive stopped so that no file is lost, see README.md.')
+      throw new Error(t.conflict)
     }
     return
   }
 
   // 3. Telegram already holds a store: rebuild it
-  say('Looking for an existing store on Telegram...')
+  say(t.looking)
   const stores = await telegram.findStores()
   if (stores[0]) {
-    say(`Found ${stores.length > 1 ? stores.length + ' stores, the latest' : 'a store'} backed up on ${stores[0].date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. If you create a new store, the old one stays untouched on Telegram.`)
+    say(t.found(stores.length, stores[0].date.toLocaleString(t.locale, { dateStyle: 'medium', timeStyle: 'short' })))
     for (let secret = master; ; secret = null) {
       if (!secret) {
-        const code = await ask('Enter the recovery code to rebuild it, or press Enter to create a new store')
+        const code = await ask(t.enterCode)
         if (!code) break
         secret = vault.readCode(code)
       }
@@ -99,7 +90,7 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
       const check = key && (await vault.checkOf(key))
       const store = check && stores.find((one) => one.name === telegram.backupName(check))
       if (!store) {
-        if (!master || secret !== master) say('That recovery code is not correct')
+        if (!master || secret !== master) say(t.wrongRecovery)
         continue
       }
       useMaster(key)
@@ -107,7 +98,7 @@ export async function enter({ ask, say, browse, catalog, telegram, secrets, back
       await backup.restore(store.channelId, check)
       catalog.set('check', check)
       await secrets.setItem('master', Buffer.from(secret!).toString('base64'))
-      say('The store has been rebuilt from its backup.')
+      say(t.rebuilt)
       return
     }
   }
