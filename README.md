@@ -60,8 +60,9 @@ npm run undelete -- 123     lấy lại thứ mang số 123
 npm ci
 npm run check
 npm test
+npm run test:drive
 ```
 
-`src/gate.ts` lo đăng nhập và khôi phục, `src/catalog.ts` là sổ (SQLite), `src/store.ts` lo cây thư mục cùng việc đọc ghi, `src/server.ts` là cổng WebDAV nội bộ, còn rclone và WinFsp hiện nó thành ổ đĩa. Bài thử dùng Telegram giả và dựng một ổ `X:` thật trong khoảng một phút, không đụng tới kho của bạn.
+`src/gate.ts` lo đăng nhập và khôi phục, `src/catalog.ts` là sổ (SQLite), `src/store.ts` lo cây thư mục cùng việc đọc ghi, `src/server.ts` là cổng WebDAV nội bộ, còn rclone và WinFsp hiện nó thành ổ đĩa. Bài thử dùng Telegram giả, không đụng tới kho của bạn. Riêng `test:drive` còn dựng một ổ `X:` thật trong khoảng một phút.
 
 Những chữ `edrive` còn lại trong code là tên cũ của dự án. **Đừng đổi**: chìa mã hoá và phiên đăng nhập phụ thuộc vào chúng.

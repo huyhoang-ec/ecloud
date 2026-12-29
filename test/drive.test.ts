@@ -161,7 +161,7 @@ test('cổng nội bộ: không có mã thì từ chối, không xoá được c
   server.close()
 })
 
-test('ổ đĩa thật', { timeout: 400_000 }, async (t) => {
+test('ổ đĩa thật qua WinFsp', { timeout: 400_000 }, async (t) => {
   if (process.platform !== 'win32' || existsSync(root)) return t.skip()
   const { state, catalog, remote, store: seed, put, content, live, gone } = setUp('drive')
   const big = randomBytes(70 * MB + 12345)

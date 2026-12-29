@@ -10,9 +10,10 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
     "check": "tsc",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test --test-skip-pattern=WinFsp test/*.test.ts",
     "undelete": "node --env-file-if-exists=.env src/undelete.ts",
-    "code": "node src/show-code.ts"
+    "code": "node src/show-code.ts",
+    "test:drive": "node --test test/*.test.ts"
   },
   "dependencies": {
     "@mtcute/node": "^0.32.9"
